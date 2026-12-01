@@ -96,7 +96,7 @@ RUN Rscript -e 'install.packages("remotes")' \
     && Rscript -e 'stopifnot(requireNamespace("remotes", quietly = TRUE)); cat("remotes", as.character(packageVersion("remotes")), "\n")'
 
 # ---------------------------------------------------------------------------
-# TMB, PINNED to 1.9.21
+# TMB, PINNED to 1.9.23
 # ---------------------------------------------------------------------------
 #
 # This pin is required, and it is required for one specific package.
@@ -114,11 +114,16 @@ RUN Rscript -e 'install.packages("remotes")' \
 # The same failure was observed on Ubuntu 24.04 with g++ 13, so this is a TMB
 # regression rather than a toolchain or distribution problem.
 #
+# 1.9.21 is no longer enough: `stockassessment` now declares `TMB (>= 1.9.22)`,
+# and the build fails with "package 'TMB' 1.9.21 was found, but >= 1.9.22 is
+# required". 1.9.23 is the newest release before the 1.9.25 regression, and the
+# last one in the CRAN archive -- there is no 1.9.24.
+#
 # TMB must be installed BEFORE anything that LinkingTo it, so that spict, FLicc,
 # FLSAM, stockassessment, FLSRTMB and sraplus are all compiled against the same
 # version. Remove the pin once TMB fixes this upstream.
-RUN Rscript -e 'remotes::install_version("TMB", version = "1.9.21", upgrade = "never")' \
-    && Rscript -e 'stopifnot(packageVersion("TMB") == "1.9.21"); cat("TMB pinned to", as.character(packageVersion("TMB")), "\n")'
+RUN Rscript -e 'remotes::install_version("TMB", version = "1.9.23", upgrade = "never")' \
+    && Rscript -e 'stopifnot(packageVersion("TMB") == "1.9.23"); cat("TMB pinned to", as.character(packageVersion("TMB")), "\n")'
 
 # ---------------------------------------------------------------------------
 # rfishbase, PINNED to 3.1.10
