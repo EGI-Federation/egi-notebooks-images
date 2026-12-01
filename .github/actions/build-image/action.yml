@@ -1,0 +1,193 @@
+---
+name: Build one image
+description: >-
+  Build, push and test one image from the plan. The two stages of
+  `.github/workflows/images.yml` call this, so they cannot drift apart: the
+  first version of that workflow had the same bug written twice.
+
+inputs:
+  image:
+    description: One entry of the plan, as JSON (see build/graph.py).
+    required: true
+  tags:
+    description: Newline-separated tags, from docker/metadata-action.
+    required: true
+  labels:
+    description: Newline-separated labels, from docker/metadata-action.
+    required: false
+    default: ""
+  push:
+    description: >-
+      '"true" to push to the registry, "false" to keep the image local -- in
+      the daemon, or in the OCI layout named by `oci_dest`.'
+    required: true
+  run_id:
+    description: github.run_id, the tag the next stage builds on.
+    required: true
+  oci_dest:
+    description: >-
+      Write the image as an OCI layout tarball here instead of loading it into
+      the daemon. This is how a parent travels to the next stage when nothing
+      is pushed: the `docker-container` driver cannot see the daemon's images,
+      so `docker-image://` does not work as a build context, but
+      `oci-layout://` does. The layout must hold exactly one tag.
+    required: false
+    default: ""
+  parent_layout:
+    description: >-
+      Path to an OCI layout holding the parent image. The child then builds
+      FROM the context named `parent` instead of pulling
+      `<base_image>:ci-<run_id>` from a registry.
+    required: false
+    default: ""
+  dockerhub_username:
+    required: true
+  dockerhub_password:
+    required: true
+  registry_username:
+    description: For any registry that is not Docker Hub.
+    required: false
+    default: ""
+  registry_password:
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    # A runner has ~14 GB free and the base image alone is 12 GB uncompressed,
+    # so a child that installs tensorflow and then lets conda upgrade 280
+    # packages runs out: `System.IO.IOException: No space left on device`, and
+    # the runner dies before it can even report it. Measured on
+    # `single-user-sobigdata-aaai24` and `-lipari23` on 2026-11-25.
+    #
+    # This is here rather than in the two stages of the workflow because it is
+    # the same step in both, and the first version of that workflow had the
+    # same bug written twice.
+    - name: Free space
+      shell: bash
+      run: |
+        sudo rm -rf \
+          /usr/share/dotnet \
+          /usr/local/lib/android \
+          /opt/ghc \
+          /opt/hostedtoolcache \
+          /usr/local/share/boost \
+          /usr/local/.ghcup \
+          /usr/share/swift
+        sudo apt-get clean
+        # `until=2h`, not `--all`: a Docker action used later in this job --
+        # `addnab/docker-run-action`, which runs the tests -- is built into an
+        # image at the start of the job, and pruning everything deletes it.
+        # The step then fails with `pull access denied for <hash>`, which looks
+        # like a missing image and is not. What this removes is what the runner
+        # came with; what it keeps is what this job built.
+        docker image prune --all --force --filter until=2h
+        df -h /
+
+    - name: Set up QEMU
+      uses: docker/setup-qemu-action@v4
+
+    - name: Set up Docker Buildx
+      uses: docker/setup-buildx-action@v4
+
+    - name: Login to Docker Hub
+      if: inputs.push == 'true'
+      uses: docker/login-action@v4.8.0
+      with:
+        username: ${{ inputs.dockerhub_username }}
+        password: ${{ inputs.dockerhub_password }}
+
+    # Any registry that is not Docker Hub. The host comes from the manifest,
+    # so moving an image from one registry to another is a one-line change and
+    # does not need a new branch in this file.
+    - name: Login to the registry
+      if: inputs.push == 'true' && fromJSON(inputs.image).registry_host != 'docker.io'
+      uses: docker/login-action@v4.8.0
+      with:
+        registry: ${{ fromJSON(inputs.image).registry_host }}
+        username: ${{ inputs.registry_username }}
+        password: ${{ inputs.registry_password }}
+
+    # Where the parent comes from. Normally it is a registry: the parent was
+    # pushed in stage0 of this same run, under a tag that carries the run id so
+    # a child can never pick up a parent from an older run. When nothing is
+    # pushed there is no registry to pull from, and the parent arrives as an
+    # OCI layout instead.
+    - name: Work out how to reach the parent
+      id: parent
+      shell: bash
+      env:
+        BASE_IMAGE: ${{ fromJSON(inputs.image).base_image }}
+        PARENT_LAYOUT: ${{ inputs.parent_layout }}
+        RUN_ID: ${{ inputs.run_id }}
+      run: |
+        if [[ -n "$PARENT_LAYOUT" ]]; then
+          echo "base_image=parent" >> "$GITHUB_OUTPUT"
+          echo "contexts=parent=oci-layout://$PARENT_LAYOUT" >> "$GITHUB_OUTPUT"
+        elif [[ -n "$BASE_IMAGE" ]]; then
+          echo "base_image=$BASE_IMAGE:ci-$RUN_ID" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Build
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ fromJSON(inputs.image).context }}
+        file: ${{ fromJSON(inputs.image).dockerfile }}
+        target: ${{ fromJSON(inputs.image).target }}
+        build-args: |
+          ${{ steps.parent.outputs.base_image && format('BASE_IMAGE={0}', steps.parent.outputs.base_image) || '' }}
+          ${{ fromJSON(inputs.image).args_lines || '' }}
+        build-contexts: ${{ steps.parent.outputs.contexts }}
+        tags: ${{ inputs.tags }}
+        labels: ${{ inputs.labels }}
+        push: ${{ inputs.push }}
+        # Load into the daemon only if something is going to run the image.
+        # A child with no `tests/` has nothing to run, and loading a 25 GB
+        # image just to throw it away is what ran `single-user-sobigdata-aaai24`
+        # out of disk on 2026-11-25: the build succeeded and the load failed
+        # with `no space left on device`.
+        load: ${{ inputs.push == 'false' && inputs.oci_dest == '' && fromJSON(inputs.image).tests != 'none' }}
+        outputs: ${{ inputs.oci_dest && format('type=oci,dest={0}', inputs.oci_dest) || '' }}
+        # The three targets of `single-user/Dockerfile` share the two
+        # expensive stages (`base`, `full-base`), so they share a cache scope
+        # and a change to one of the three yml files does not rebuild them
+        # from scratch. The scope is the Dockerfile, not the image.
+        cache-from: type=gha,scope=${{ fromJSON(inputs.image).cache_scope }}
+        cache-to: type=gha,mode=${{ fromJSON(inputs.image).cache_mode }},scope=${{ fromJSON(inputs.image).cache_scope }}
+        # Off on purpose. An image built with attestations is wrapped in an OCI
+        # index whose attestation manifest is both a child of the index and the
+        # `subject` reference of the image, and a registry that cannot delete
+        # accessories then refuses to delete the artifact
+        # (VIOLATE_FOREIGN_KEY_CONSTRAINT) from the API and the UI alike. Turn
+        # both on if the registry you publish to handles that.
+        provenance: false
+        sbom: false
+
+    # The tests run the image, so it has to be in the daemon. `docker load`
+    # reads the OCI layout tarball and keeps the tag, so the tests see the same
+    # reference they would have seen with `load: true`.
+    - name: Load the image for the tests
+      if: inputs.oci_dest != '' && fromJSON(inputs.image).tests != 'none'
+      shell: bash
+      run: docker load --input "${{ inputs.oci_dest }}"
+
+    # The image reference is spelled out instead of using the `tags` output:
+    # that output is newline-separated when there is more than one tag, and
+    # `docker run` takes one image.
+    - name: Run the image's tests
+      if: fromJSON(inputs.image).tests != 'none'
+      uses: addnab/docker-run-action@v3
+      with:
+        image: ${{ fromJSON(inputs.image).registry }}/${{ fromJSON(inputs.image).name }}:ci-${{ inputs.run_id }}
+        options: -v ${{ github.workspace }}/${{ fromJSON(inputs.image).tests }}:/image-data:ro
+        run: |
+          for f in /image-data/*.ipynb; do
+            [ -e "$f" ] || continue
+            jupyter nbconvert --ExecutePreprocessor.timeout=600 --to rst \
+                   --execute --stdout "$f" || exit 1
+          done
+          for f in /image-data/*.sh; do
+            [ -e "$f" ] || continue
+            bash "$f" || exit 1
+          done
