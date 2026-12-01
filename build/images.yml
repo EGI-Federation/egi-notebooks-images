@@ -258,6 +258,12 @@ images:
     name: single-user-ecologicalrestorationlab-seagrass-meadow-restoration-demonstration-case
     registry: eginotebooks
     dockerfile: single-user-ecologicalrestorationlab/seagrass-meadow-restoration-demonstration-case/Dockerfile
+    parked: >-
+      The base image moved to Python 3.13 and two of the pins did not follow:
+      `numpy==1.26.4` has no 3.13 build, and `openeo==0.39.1` declares
+      `python <3.13`. The solve fails before anything is installed. Fixing it
+      means bumping those two, or pinning the base to a tag that still has
+      3.12 -- a change of its own, and this is a demonstration image.
 
   - id: erl-svalbard
     name: single-user-ecologicalrestorationlab-svalbard-erosion-demonstration-case
