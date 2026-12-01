@@ -1,0 +1,270 @@
+# What images exist.
+#
+# This file says only *what exists*: a name, a Dockerfile, a registry, and the
+# build arguments. It deliberately does NOT say which image depends on which --
+# that relation is already written in the Dockerfiles (`ARG BASE_IMAGE=...` /
+# `FROM $BASE_IMAGE`) and `build/graph.py` reads it from there.
+#
+# The point is that changing a Dockerfile builds that image and everything
+# built on top of it, without anyone maintaining a second list that can
+# disagree with the first. The old lists did disagree: `single-user-r-d4science`
+# was listed under `d4science-base` while its Dockerfile starts from an
+# upstream digest, so a change to the base rebuilt it for nothing.
+#
+# Fields
+#   id        unique key, used in the graph and in the matrix
+#   name      image name, as it appears in a `FROM` of another Dockerfile
+#   registry  where it is pushed
+#   dockerfile
+#   context   build context, defaults to the Dockerfile's directory
+#   args      --build-arg values
+#   target    --target, for a multi-stage Dockerfile that yields several images
+#   build     `runner` (a GitHub runner can hold it) or `remote`
+#             (too big: build/remote.sh, see build/README.md)
+#   parked    present on disk, deliberately not built; the reason goes here
+
+images:
+  # --- the base ------------------------------------------------------------
+  # There used to be two, `base` and `d4science-base`, independent of each
+  # other: different upstream pins, different Python versions. PR #330
+  # (2026-11-18) deleted `base/Dockerfile` and folded it into the first stage
+  # of `single-user/Dockerfile`, so there is one base left.
+  - id: d4science-base
+    name: d4science-base
+    registry: eginotebooks
+    dockerfile: d4science-base/Dockerfile
+    # Not on Docker Hub: `eginotebooks/d4science-base` does not exist, and
+    # neither does the `notebooks-d4science-base` the old workflow pushed to.
+    # So a child cannot be built FROM it, and every child drags the base into
+    # the plan -- a one-line change to a child costs a base rebuild.
+    # Delete this line once it is published, and children will pull it
+    # instead of rebuilding it.
+    unpublished: true
+
+  # --- family EGI: one multi-stage Dockerfile, three published targets -----
+  # PR #330 collapsed six Dockerfiles into this one. `base` and `full-base`
+  # are intermediate stages: they are not published and nothing outside this
+  # file builds on them, so they are not in the manifest. The three images
+  # that are published are the three `--target`s below, all cut from the same
+  # file -- which is the second meaning of multi-stage that graph.py handles:
+  # several manifest entries pointing at one Dockerfile, so a change to the
+  # file rebuilds all three.
+  #
+  # The context is `single-user/`, not the repository root: the Dockerfile
+  # COPYs base.yml, full-base.yml, single-user*.yml, overrides.json and eosc/
+  # from there. `context_of()` derives it from the Dockerfile's directory.
+  #
+  # The tests are per target, in `single-user/tests/<target>/`, so they have
+  # to be named: the default would be `single-user/tests`, which holds no
+  # notebooks, only the three directories.
+  - id: single-user
+    name: single-user
+    registry: eginotebooks
+    dockerfile: single-user/Dockerfile
+    target: single-user
+    tests: single-user/tests/single-user
+
+  - id: single-user-eosc
+    name: single-user-eosc
+    registry: eginotebooks
+    dockerfile: single-user/Dockerfile
+    target: single-user-eosc
+    tests: single-user/tests/single-user-eosc
+
+  - id: single-user-ai
+    name: single-user-ai
+    registry: eginotebooks
+    dockerfile: single-user/Dockerfile
+    target: single-user-ai
+    tests: single-user/tests/single-user-ai
+
+  # --- family D4Science: FROM eginotebooks/d4science-base -----------------
+  - id: single-user-d4science
+    name: single-user-d4science
+    registry: eginotebooks
+    dockerfile: single-user-d4science/Dockerfile
+    # The three notebooks in tests/ are this image's own (#22, #89): the Julia
+    # kernel the base installs, the Python packages this Dockerfile adds, and R
+    # from the upstream base. They are not run here because running them means
+    # loading the image into the runner's daemon, and this image is ~20 GB on
+    # top of a 12 GB base -- the same `no space left on device` that killed
+    # `single-user-sobigdata-aaai24` while it was being loaded. Run them by
+    # hand against a built image until the runner has the disk for it.
+    tests: none
+
+  - id: single-user-3d-d4science
+    name: single-user-3d-d4science
+    registry: eginotebooks
+    dockerfile: single-user-3d-d4science/Dockerfile
+
+  - id: single-user-r-d4science
+    name: single-user-r-d4science
+    registry: eginotebooks
+    dockerfile: single-user-r-d4science/Dockerfile
+
+  - id: single-user-scientometrics-d4science
+    name: single-user-scientometrics-d4science
+    registry: eginotebooks
+    dockerfile: single-user-scientometrics-d4science/Dockerfile
+
+  - id: single-user-sobigdata-aaai24
+    name: single-user-sobigdata-aaai24
+    registry: eginotebooks
+    dockerfile: single-user-sobigdata-aaai24/Dockerfile
+
+  - id: single-user-sobigdata-lipari23
+    name: single-user-sobigdata-lipari23
+    registry: eginotebooks
+    dockerfile: single-user-sobigdata-lipari23/Dockerfile
+    # 29.6 GB, and it does not fit on a runner. Measured 2026-11-25: the
+    # runner has 48 GB free after the cleanup step, and the build dies in the
+    # export phase with `No space left on device` -- the runner process itself
+    # is killed, so the job ends with no conclusion at all. The image is fine:
+    # the same Dockerfile builds locally against the same base, all six steps
+    # green. Most of the size is `mamba install -y protobuf==4.23.3`, which
+    # upgrades 280 packages on top of what pip has just installed; that line
+    # is from 2023 and is worth a look before this goes back to `runner`.
+    build: remote
+
+  # These two declared `ARG BASE_IMAGE=eginotebooks/base:latest` until
+  # 2026-11-23, but the workflow has always overridden BASE_IMAGE with the
+  # d4science base, so the published image was never the one the Dockerfile
+  # described. PR #330 then deleted `base/Dockerfile` altogether, which made
+  # the default point at an image nothing produces any more. The default is
+  # now what the build actually uses -- otherwise the graph would not see the
+  # edge and a change to d4science-base would leave them stale.
+  - id: single-user-criticalzone
+    name: single-user-criticalzone
+    registry: eginotebooks
+    dockerfile: single-user-criticalzone/Dockerfile
+
+  - id: single-user-sobigdata-itinerisclima
+    name: single-user-sobigdata-itinerisclima
+    registry: eginotebooks
+    dockerfile: single-user-sobigdata-itinerisclima/Dockerfile
+
+  - id: single-user-sobigdata
+    name: single-user-sobigdata
+    registry: eginotebooks
+    dockerfile: single-user-sobigdata/Dockerfile
+    parked: >-
+      Dropped from the build list in October 2024 (51e6afd) while the base was
+      being reorganised; the directory was left behind. Still referenced by the
+      GKE production hub, pinned to a frozen sha in the GCP Artifact Registry.
+
+  # --- images that start from an upstream base, not from ours -------------
+  - id: single-user-dkrz-wps
+    name: single-user-dkrz-wps
+    registry: eginotebooks
+    dockerfile: single-user-dkrz-wps/Dockerfile
+
+  - id: single-user-pluto-d4science
+    name: single-user-pluto-d4science
+    registry: eginotebooks
+    dockerfile: single-user-pluto-d4science/Dockerfile
+
+  - id: single-user-pytorch-notebook-gpu-sm70
+    name: single-user-pytorch-notebook-gpu-sm70
+    registry: eginotebooks
+    dockerfile: single-user-pytorch-notebook-gpu-sm70/Dockerfile
+    parked: >-
+      An older copy of an image that has its own repository and CI:
+      `pytorch-notebook-gpu-sm70` builds a multi-stage version with Julia 1.10
+      and publishes it from its own workflow. This one is single-stage, without
+      Julia, and was last pushed in August 2025. Two places, two versions, one
+      maintained.
+
+  - id: single-user-sobigdata-itineris-evs
+    name: single-user-sobigdata-itineris-evs
+    registry: eginotebooks
+    dockerfile: single-user-sobigdata-itineris-evs/Dockerfile
+
+  - id: single-user-d4science-jericocore
+    name: single-user-d4science-jericocore
+    registry: eginotebooks
+    dockerfile: single-user-d4science-jericocore/Dockerfile
+
+  - id: single-user-d4science-sofia-taf
+    name: single-user-d4science-sofia-taf
+    registry: eginotebooks
+    dockerfile: single-user-d4science-sofia-taf/Dockerfile
+
+  # --- present on disk, but nothing builds them ---------------------------
+  # These three have a directory and no workflow. They were dropped from the
+  # build list in 2023, when the workflows stopped building everything on
+  # every push (a770807), and the directories were left behind. No deployment
+  # pulls them either. They are listed here rather than deleted so that
+  # `--check` passes and the decision is visible in one place; deleting them
+  # is the alternative, and git history has the Dockerfiles if anyone needs
+  # them back.
+  - id: single-user-seaclearly
+    name: single-user-seaclearly
+    registry: eginotebooks
+    dockerfile: single-user-seaclearly/Dockerfile
+    parked: >-
+      Added in 2022 (#110), dropped from the build list in 2023 (a770807).
+      Nothing builds it and no deployment pulls it.
+
+  - id: single-user-xaiss
+    name: single-user-xaiss
+    registry: eginotebooks
+    dockerfile: single-user-xaiss/Dockerfile
+    parked: >-
+      Added in 2022 (#111), dropped from the build list in 2023 (a770807).
+      Nothing builds it and no deployment pulls it.
+
+  - id: single-user-sobigdata-itineris
+    name: single-user-sobigdata-itineris
+    registry: eginotebooks
+    dockerfile: single-user-sobigdata-itineris/Dockerfile
+    parked: >-
+      The plain ITINERIS image; the two that are built are `-evs` and
+      `-itinerisclima`. Dropped from the build list in 2023 (a770807), and it
+      still declares `eginotebooks/base:latest`, which PR #330 deleted.
+
+  # --- sidecars -----------------------------------------------------------
+  - id: d4science-storage
+    name: d4science-storage
+    registry: eginotebooks
+    dockerfile: d4science-storage/Dockerfile
+
+  - id: oneclient-sidecar
+    name: oneclient-sidecar
+    registry: eginotebooks
+    dockerfile: oneclient-sidecar/Dockerfile
+
+  - id: webdav-sidecar
+    name: webdav-sidecar
+    registry: eginotebooks
+    dockerfile: webdav-sidecar/Dockerfile
+
+  - id: webdav-rclone-sidecar
+    name: webdav-rclone-sidecar
+    registry: eginotebooks
+    dockerfile: webdav-rclone-sidecar/Dockerfile
+
+  # --- ecological restoration lab -----------------------------------------
+  - id: erl-intertidal-mapper
+    name: single-user-ecologicalrestorationlab-intertidal-mapper-notebook
+    registry: eginotebooks
+    dockerfile: single-user-ecologicalrestorationlab/intertidal-mapper-notebook/Dockerfile
+
+  - id: erl-image-classification
+    name: single-user-ecologicalrestorationlab-image-classification-demonstrator
+    registry: eginotebooks
+    dockerfile: single-user-ecologicalrestorationlab/image-classification-demonstrator/Dockerfile
+
+  - id: erl-seagrass
+    name: single-user-ecologicalrestorationlab-seagrass-meadow-restoration-demonstration-case
+    registry: eginotebooks
+    dockerfile: single-user-ecologicalrestorationlab/seagrass-meadow-restoration-demonstration-case/Dockerfile
+
+  - id: erl-svalbard
+    name: single-user-ecologicalrestorationlab-svalbard-erosion-demonstration-case
+    registry: eginotebooks
+    dockerfile: single-user-ecologicalrestorationlab/svalbard-erosion-demonstration-case/Dockerfile
+
+  - id: erl-flatoyster
+    name: single-user-ecologicalrestorationlab-flatoyster-case
+    registry: eginotebooks
+    dockerfile: single-user-ecologicalrestorationlab/flatoyster-case/Dockerfile
