@@ -29,6 +29,21 @@ RUN pip install --index-url https://download.pytorch.org/whl/cpu \
 
 
 # cdlib[C]==0.2.3 is too old for this env, so unpinning
+#
+# OWSLib and argopy were installed from `master`, and both have since moved
+# past this image's Python 3.10.11: OWSLib 0.36.0 requires >=3.12, argopy 1.5.0
+# requires >=3.11. pip does not fall back to an older version when the
+# requirement is `requires-python` -- it stops:
+#
+#     ERROR: Package 'owslib' requires a different Python: 3.10.11 not in '>=3.12'
+#
+# OWSLib 0.35.0 is the last release that still declares 3.10.
+#
+# argopy is a different story: no release accepts the xarray this image has.
+# 1.3.0 and later want xarray>=2025.7, 1.2.0 wants xarray<2024.3, and the base
+# ships 2024.7.0. 1.2.0 is the one that fits the rest of this list, which is
+# pinned to 2020 (`intake==0.6.0`, `hvplot==0.6.0`, `intake-esm==2020.8.15`)
+# and is happier with an older xarray anyway. Measured 2026-11-25.
 RUN pip install --no-cache-dir \
         bicm \
         rdp \
@@ -43,8 +58,8 @@ RUN pip install --no-cache-dir \
         cython \
         node_conformity \
         git+https://github.com/obidam/pyxpcm.git \
-        git+https://github.com/geopython/OWSLib.git \
-        git+https://github.com/euroargodev/argopy.git@master \
+        git+https://github.com/geopython/OWSLib.git@0.35.0 \
+        argopy==1.2.0 \
         git+https://github.com/guglielmocola/RetweetCascade.git@f96319d0107473715104acceb2ff0925d35dd9e3 \
         fast-forward-indexes \
         NEMtropy \
