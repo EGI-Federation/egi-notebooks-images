@@ -87,7 +87,7 @@ The plan includes the ancestors of everything it builds, but only the ones that
 have to be built. A child cannot be built without its parent; if the parent is
 published, the child pulls it and the parent is only in the plan when it changed
 itself. If it is not published — `unpublished: true` in the manifest — it is
-built in the same run and handed over as `ci-<run_id>`.
+built during the same run and handed over as `ci-<run_id>`.
 
 Today that is `d4science-base` and nothing else, because it is not on Docker Hub.
 Publishing it is one line in the manifest: delete `unpublished: true`.
