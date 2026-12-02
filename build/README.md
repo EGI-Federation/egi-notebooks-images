@@ -80,8 +80,14 @@ production, an extra rebuild only costs a runner.
 what it says. Two stages, because a child needs its parent's fresh image. On a
 push the parent is pushed with a `ci-<run_id>` tag and the child pulls it; on a
 pull request nothing is pushed, so the parent travels as an artifact instead.
-The build and the tests live in `.github/actions/build-image`, called by both
-stages, so the two cannot drift apart.
+The build and the tests live in `.github/actions/build-image`, called by all
+three building jobs, so they cannot drift apart.
+
+The first stage is two jobs: `stage0` builds the images stage 1 is built on,
+`stage0-leaves` builds the rest, and stage 1 waits only for the first. Without
+the split a child queues behind the slowest image in the run that has nothing to
+do with it — on 2026-12-02 the base finished at 11m51s and `single-user-ai` at
+42m54s, and `single-user-d4science` had not started after 104 minutes.
 
 The plan includes the ancestors of everything it builds, but only the ones that
 have to be built. A child cannot be built without its parent; if the parent is

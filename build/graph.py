@@ -380,9 +380,8 @@ def check(images):
     return status
 
 
-def entry(n, by_id, graph, runner, targets):
+def entry(n, by_id, parents, runner, targets):
     """One image, as the workflow consumes it."""
-    parents, children = graph
     i = by_id[n]
     e = {
         "id": n,
@@ -432,13 +431,10 @@ def entry(n, by_id, graph, runner, targets):
     # that yields one image: exporting every layer of a 5 GB base is most
     # of the build time.
     e["cache_mode"] = "max" if targets[i["dockerfile"]] > 1 else "min"
-    # Only an image that something else is built on has to travel to the
-    # next stage as an artifact on a pull request. Most have no children.
-    e["has_children"] = bool(children.get(n))
     return e
 
 
-def plan(build, images, parents, children, explicit=frozenset()):
+def plan(build, images, parents, explicit=frozenset()):
     """The JSON the workflow consumes: what to build, and in which stage."""
     by_id = {i["id"]: i for i in images}
 
@@ -462,15 +458,33 @@ def plan(build, images, parents, children, explicit=frozenset()):
         targets[i["dockerfile"]] = targets.get(i["dockerfile"], 0) + 1
 
     def e(n):
-        return entry(n, by_id, (parents, children), runner, targets)
+        return entry(n, by_id, parents, runner, targets)
+
+    entries = {n: e(n) for n in ordered + remote}
+
+    first = stages[0] if stages else []
+    second = stages[1] if len(stages) > 1 else []
+    # Stage 1 waits for its own parent, not for the whole of stage 0. The
+    # images something in stage 1 is built on are a separate job from the
+    # leaves, so a child does not queue behind an unrelated 40-minute build:
+    # `single-user-d4science` needs `d4science-base`, not `single-user-ai`.
+    #
+    # `needs_handoff` is the same fact from the other side -- this image has
+    # to travel to the next stage as an artifact -- and it is narrower than
+    # "has children": a child that is not in this run needs no artifact.
+    needed = {entries[n].get("base_id") for n in second} - {None}
+    for n in entries:
+        entries[n]["needs_handoff"] = n in needed
 
     return {
         "build": sorted(build),
-        "runner": [e(n) for n in ordered],
-        "remote": [e(n) for n in remote],
+        "runner": [entries[n] for n in ordered],
+        "remote": [entries[n] for n in remote],
         "parked": parked,
-        "stages": [[e(n) for n in s] for s in stages],
-        "matrix": {"image": [e(n) for n in ordered]},
+        "stages": [[entries[n] for n in s] for s in stages],
+        "stage0_parents": [entries[n] for n in first if n in needed],
+        "stage0_leaves": [entries[n] for n in first if n not in needed],
+        "matrix": {"image": [entries[n] for n in ordered]},
     }
 
 
@@ -562,7 +576,7 @@ def main():
     result = {
         "changed": changed,
         "affected": sorted(hit),
-        **plan(build, images, parents, children, explicit),
+        **plan(build, images, parents, explicit),
     }
     json.dump(result, sys.stdout, indent=2)
     print()

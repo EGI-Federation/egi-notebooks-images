@@ -6,17 +6,24 @@ every push to `master` and on every pull request.
 ```mermaid
 flowchart LR
   P["plan<br/>graph.py"] --> S0["stage0<br/>the base"]
+  P --> SL["stage0-leaves<br/>everything else"]
   S0 -->|"push: registry<br/>PR: OCI artifact"| S1["stage1<br/>the children"]
 ```
 
-## Three jobs
+## Four jobs
 
 **plan** works out what to build and prints it as a matrix. It also runs
 `--check`, so a manifest that disagrees with the directory stops the run before
 anything is built.
 
-**stage0** builds the images that nothing else in the plan is built on — today,
-the base.
+**stage0** builds the images that stage 1 is built on — today, the base.
+
+**stage0-leaves** builds the rest of the first stage. It is a separate job for
+one reason: stage 1 waits for `stage0`, and if the leaves were in the same job
+a child would queue behind the slowest image in the run that has nothing to do
+with it. On 2026-12-02 the base finished at 11m51s, `single-user-ai` at 42m54s,
+and `single-user-d4science` — which needs only the base — had not started after
+104 minutes.
 
 **stage1** builds the children. It needs stage0, because a child must be built
 on the parent from _this_ run, not on whatever `:latest` happens to be.
@@ -58,9 +65,13 @@ when the build is published.
 
 ## One action, called twice
 
-The build and the tests live in `.github/actions/build-image`, called by both
-stages. The first version of this workflow had the same bug written twice in two
-nearly identical jobs.
+The build and the tests live in `.github/actions/build-image`, called by all
+three jobs. The first version of this workflow had the same bug written twice in
+two nearly identical jobs.
+
+The two first-stage jobs differ only in which matrix they take, so their body —
+checkout, tag, build, hand off — is `.github/actions/build-stage0`, called
+twice. Same reason.
 
 ## Running it by hand
 
