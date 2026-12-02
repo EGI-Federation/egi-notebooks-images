@@ -87,9 +87,20 @@ RUN julia -e 'import Pkg; Pkg.update()' && \
 # installs 160 packages instead of 414 -- it adds what is missing and leaves
 # the rest alone, which is also the more reproducible answer.
 #
-# `micromamba` instead of `mamba` is the second: the `mamba` in this image is
-# the old Python-based CLI, and even with the flag above it is slower and
-# hungrier. Same libmamba solver, faster front end.
+# `micromamba` instead of `mamba` is the second, and on this list it is worth
+# 3.3x. Measured on 2026-12-02 on an 8 vCPU worker, same image, same packages,
+# same flag, timing the whole install and not just the solve, order alternated
+# so a warm CDN could not favour either side: `mamba` 280s and 280s,
+# `micromamba` 84s and 85s. The `mamba` in this image is the old Python-based
+# CLI; same libmamba solver, faster front end.
+#
+# It is not a general win, and it should not be spread to the other images
+# without measuring. On the EGI lists -- 17 and 28 packages, which solve in
+# seconds -- the same comparison gives 429s for `mamba` and 473s for
+# `micromamba`: there the time is download and install, and the front end does
+# not matter. This list is the hard one: `basemap` and `nb_conda` are
+# deprecated and force a search over the ~400 packages the image already
+# ships, which is exactly the case a faster front end helps.
 #
 # The binary is pinned by version and checksum: `latest` would make the build
 # depend on the day it ran, which is the problem this file already has too much
