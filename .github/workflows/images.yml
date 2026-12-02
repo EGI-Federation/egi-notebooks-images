@@ -178,6 +178,11 @@ jobs:
         image: ${{ fromJson(needs.plan.outputs.stage0) }}
 
     steps:
+      # The action is in this repository, so it has to be checked out before
+      # it can be used: a local `uses:` is resolved from the workspace, and
+      # the workspace is empty until this step runs.
+      - uses: actions/checkout@v7
+
       - uses: ./.github/actions/build-stage0
         with:
           image: ${{ toJson(matrix.image) }}
@@ -202,6 +207,11 @@ jobs:
         image: ${{ fromJson(needs.plan.outputs.stage0_leaves) }}
 
     steps:
+      # The action is in this repository, so it has to be checked out before
+      # it can be used: a local `uses:` is resolved from the workspace, and
+      # the workspace is empty until this step runs.
+      - uses: actions/checkout@v7
+
       - uses: ./.github/actions/build-stage0
         with:
           image: ${{ toJson(matrix.image) }}

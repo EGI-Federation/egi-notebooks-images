@@ -70,8 +70,9 @@ three jobs. The first version of this workflow had the same bug written twice in
 two nearly identical jobs.
 
 The two first-stage jobs differ only in which matrix they take, so their body —
-checkout, tag, build, hand off — is `.github/actions/build-stage0`, called
-twice. Same reason.
+tag, build, hand off — is `.github/actions/build-stage0`, called twice. Same
+reason. The checkout stays in the job: a local `uses:` is resolved from the
+workspace, so the workspace has to exist before the action can be found.
 
 ## Running it by hand
 
