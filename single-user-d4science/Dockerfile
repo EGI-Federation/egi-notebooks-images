@@ -77,12 +77,23 @@ RUN pip install --no-cache-dir \
 
 # Julia Updates and packages installations
 # See https://support.d4science.org/issues/22065
+#
+# `OceanPlot` is not in the Julia registry. `CoastalCurrents.jl` declares it in
+# a `[sources]` section, which only Julia 1.11 and later read; on 1.9 the
+# resolver looks for it in the registry, does not find it, and stops with
+# "OceanPlot has no known versions". Adding it from its git URL first puts it
+# in the manifest, where the resolver can see it.
+#
+# `DIVAnd` moves from 2.7.9 to 2.7.14 because `CoastalCurrents.jl` now requires
+# 2.7.13 or later. The old pin was a caret constraint, so the resolver would
+# have upgraded it anyway; this makes the version explicit.
 RUN julia --eval 'using Pkg; Pkg.pin("IJulia")' \
     && julia --eval "using Pkg; Pkg.update()" \
     && julia --eval 'using Pkg; Pkg.add(["Images","VideoIO"])' \
     && julia --eval 'using Pkg; Pkg.add(url="https://github.com/gher-ulg/DIVAndNN.jl")' \
-    && julia --eval 'using Pkg; Pkg.add(name="DIVAnd", version="2.7.9")' \
+    && julia --eval 'using Pkg; Pkg.add(name="DIVAnd", version="2.7.14")' \
     && julia --eval 'using Pkg; Pkg.add(["JSON", "PyCall", "PyPlot", "Glob", "DataStructures", "NCDatasets"])' \
+    && julia --eval 'using Pkg; Pkg.add(url="https://github.com/gher-uliege/OceanPlot.jl")' \
     && julia --eval 'using Pkg; Pkg.add(url="https://github.com/Alexander-Barth/CoastalCurrents.jl")' \
     && julia --eval 'using Pkg; Pkg.add("PhysOcean")' \
     && julia --eval 'using Pkg; \
@@ -93,7 +104,7 @@ RUN julia --eval 'using Pkg; Pkg.pin("IJulia")' \
     && cd /tmp \
     && git clone https://github.com/Alexander-Barth/CoastalCurrents.jl \
     && cd CoastalCurrents.jl \
-    && julia --project=. --eval "using Pkg; Pkg.instantiate()"
+    && julia --project=. --eval 'using Pkg; Pkg.add(url="https://github.com/gher-uliege/OceanPlot.jl"); Pkg.instantiate()'
 
 # -------------------------------
 # JupyterLab extensions
