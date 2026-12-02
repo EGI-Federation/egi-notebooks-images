@@ -87,6 +87,13 @@ RUN pip install --no-cache-dir \
 # `DIVAnd` moves from 2.7.9 to 2.7.14 because `CoastalCurrents.jl` now requires
 # 2.7.13 or later. The old pin was a caret constraint, so the resolver would
 # have upgraded it anyway; this makes the version explicit.
+#
+# The clone at the end deletes the `Manifest.toml` that `CoastalCurrents.jl`
+# commits. That manifest was generated on its author's machine and records
+# `DIVAnd_HFRadar` as a git-tracked package at a tree our depot does not have,
+# so Pkg stops with "expected package DIVAnd_HFRadar to exist at path
+# .../packages/DIVAnd_HFRadar/i9Tmb". The `Project.toml` is the only thing
+# worth trusting from someone else's repository; the manifest is theirs.
 RUN julia --eval 'using Pkg; Pkg.pin("IJulia")' \
     && julia --eval "using Pkg; Pkg.update()" \
     && julia --eval 'using Pkg; Pkg.add(["Images","VideoIO"])' \
@@ -104,6 +111,7 @@ RUN julia --eval 'using Pkg; Pkg.pin("IJulia")' \
     && cd /tmp \
     && git clone https://github.com/Alexander-Barth/CoastalCurrents.jl \
     && cd CoastalCurrents.jl \
+    && rm -f Manifest.toml \
     && julia --project=. --eval 'using Pkg; Pkg.add(url="https://github.com/gher-uliege/OceanPlot.jl"); Pkg.instantiate()'
 
 # -------------------------------
