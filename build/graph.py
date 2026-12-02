@@ -434,6 +434,37 @@ def entry(n, by_id, parents, runner, targets):
     return e
 
 
+def targets_of(images):
+    """How many published images each Dockerfile yields."""
+    out = {}
+    for i in images:
+        out[i["dockerfile"]] = out.get(i["dockerfile"], 0) + 1
+    return out
+
+
+def split_first_stage(stages, entries):
+    """Stage 0 as two lists: what stage 1 is built on, and the rest.
+
+    Stage 1 waits for its own parent, not for the whole of stage 0, so the
+    workflow builds the two as separate jobs and a child does not queue behind
+    an unrelated 40-minute build: `single-user-d4science` needs
+    `d4science-base`, not `single-user-ai`.
+
+    `needs_handoff` is the same fact from the other side -- this image has to
+    travel to the next stage as an artifact -- and it is narrower than "has
+    children": a child that is not in this run needs no artifact.
+    """
+    first = stages[0] if stages else []
+    second = stages[1] if len(stages) > 1 else []
+    needed = {entries[n].get("base_id") for n in second} - {None}
+    for n in entries:
+        entries[n]["needs_handoff"] = n in needed
+    return (
+        [entries[n] for n in first if n in needed],
+        [entries[n] for n in first if n not in needed],
+    )
+
+
 def plan(build, images, parents, explicit=frozenset()):
     """The JSON the workflow consumes: what to build, and in which stage."""
     by_id = {i["id"]: i for i in images}
@@ -453,28 +484,10 @@ def plan(build, images, parents, explicit=frozenset()):
     # How many published images one Dockerfile yields. More than one means it
     # has intermediate stages the targets share, which is what `mode=max`
     # exports; for a single image there is nothing to share.
-    targets = {}
-    for i in images:
-        targets[i["dockerfile"]] = targets.get(i["dockerfile"], 0) + 1
+    targets = targets_of(images)
 
-    def e(n):
-        return entry(n, by_id, parents, runner, targets)
-
-    entries = {n: e(n) for n in ordered + remote}
-
-    first = stages[0] if stages else []
-    second = stages[1] if len(stages) > 1 else []
-    # Stage 1 waits for its own parent, not for the whole of stage 0. The
-    # images something in stage 1 is built on are a separate job from the
-    # leaves, so a child does not queue behind an unrelated 40-minute build:
-    # `single-user-d4science` needs `d4science-base`, not `single-user-ai`.
-    #
-    # `needs_handoff` is the same fact from the other side -- this image has
-    # to travel to the next stage as an artifact -- and it is narrower than
-    # "has children": a child that is not in this run needs no artifact.
-    needed = {entries[n].get("base_id") for n in second} - {None}
-    for n in entries:
-        entries[n]["needs_handoff"] = n in needed
+    entries = {n: entry(n, by_id, parents, runner, targets) for n in ordered + remote}
+    stage0_parents, stage0_leaves = split_first_stage(stages, entries)
 
     return {
         "build": sorted(build),
@@ -482,8 +495,8 @@ def plan(build, images, parents, explicit=frozenset()):
         "remote": [entries[n] for n in remote],
         "parked": parked,
         "stages": [[entries[n] for n in s] for s in stages],
-        "stage0_parents": [entries[n] for n in first if n in needed],
-        "stage0_leaves": [entries[n] for n in first if n not in needed],
+        "stage0_parents": stage0_parents,
+        "stage0_leaves": stage0_leaves,
         "matrix": {"image": [entries[n] for n in ordered]},
     }
 
