@@ -188,6 +188,12 @@ images:
     name: single-user-d4science-sofia-taf
     registry: eginotebooks
     dockerfile: single-user-d4science-sofia-taf/Dockerfile
+    parked: >-
+      `FLSAM` refuses to load unless `stockassessment` is exactly 0.12.0:
+      `.onAttach` stops with "Version of stockassessment is not compatible with
+      FLSAM". The FLR repository published 0.12.1 on 2026-12-01, and 0.12.0 is
+      not in its archive, so there is nothing to pin to. It builds again when
+      FLSAM accepts 0.12.1, or when 0.12.0 is republished.
 
   # --- present on disk, but nothing builds them ---------------------------
   # These three have a directory and no workflow. They were dropped from the
