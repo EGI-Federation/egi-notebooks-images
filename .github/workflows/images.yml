@@ -1,0 +1,279 @@
+---
+name: Build images
+
+# One workflow for every image, instead of one per family with a hand-written
+# list of Dockerfiles.
+#
+# The list was the problem. It drifted, and it could not express the relation
+# that actually matters -- which image is built FROM which. It got that wrong:
+# `single-user-r-d4science` was listed under `d4science-base` while its
+# Dockerfile starts from an upstream digest, so a change to the base rebuilt
+# it for nothing.
+#
+# So the list is gone. `build/images.yml` says what exists, `build/graph.py`
+# reads the `FROM` lines and works out the rest: change a Dockerfile and you
+# get that image plus everything built on top of it, transitively.
+#
+# Two stages, because a child needs its parent's fresh image. The graph is two
+# levels deep today (one base, then its children); `plan` fails loudly if it
+# ever gets deeper, rather than silently building a child on a stale parent.
+#
+# The first stage is two jobs, not one. `stage0` builds the images stage 1 is
+# built on, `stage0-leaves` builds the rest, and stage 1 waits only for the
+# first. Without the split a child queues behind the slowest image in the run
+# that has nothing to do with it: on 2026-12-02 `d4science-base` finished at
+# 11m51s, `single-user-ai` at 42m54s, and `single-user-d4science` -- which
+# needs only the base -- had not started after 104 minutes.
+
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: >-
+          Build this image, ignoring the diff. Empty means the normal graph;
+          `all` means every image.
+        required: false
+        default: ""
+      push:
+        description: Push the result to the registry.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Whether this run publishes. A push to master does; a pull request does not;
+# a manual run does only if asked. Everything that depends on it -- the login,
+# the push, and the artifact handoff that exists precisely because nothing was
+# pushed -- reads this one value instead of repeating the expression.
+env:
+  PUSHED: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.push) }}
+
+jobs:
+  plan:
+    name: Work out what to build
+    runs-on: ubuntu-latest
+    outputs:
+      stage0: ${{ steps.graph.outputs.stage0 }}
+      stage0_leaves: ${{ steps.graph.outputs.stage0_leaves }}
+      stage1: ${{ steps.graph.outputs.stage1 }}
+      count0: ${{ steps.graph.outputs.count0 }}
+      count0_leaves: ${{ steps.graph.outputs.count0_leaves }}
+      count1: ${{ steps.graph.outputs.count1 }}
+      remote: ${{ steps.graph.outputs.remote }}
+      parked: ${{ steps.graph.outputs.parked }}
+      pushed: ${{ steps.graph.outputs.pushed }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The graph diffs against the previous commit, so it needs history.
+          fetch-depth: 0
+
+      - name: Work out the graph
+        id: graph
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # The manifest must agree with the directory before anything is
+          # built: a Dockerfile nobody listed is an image nobody builds, and
+          # that is how `single-user-sobigdata` went unbuilt for two years.
+          yq -o=json build/images.yml \
+            | python3 build/graph.py --check
+
+          if [[ -n "${{ inputs.image }}" ]]; then
+            yq -o=json build/images.yml \
+              | python3 build/graph.py --image "${{ inputs.image }}" > /tmp/plan.json
+          else
+            if [[ "${{ github.event_name }}" == "push" ]]; then
+              REF="${{ github.event.before }}"
+              # A new branch has no `before`; compare with the merge base of
+              # master instead of building nothing.
+              if ! git rev-parse --verify --quiet "$REF^{commit}" >/dev/null; then
+                REF="$(git merge-base origin/master HEAD || echo HEAD~1)"
+              fi
+            elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+              # A manual run with no image named builds whatever differs from
+              # master. Without this branch the ref would be the empty string
+              # of `pull_request.base.sha`, which graph.py reads as "no ref
+              # given" and exits 1 on -- the first click of "Run workflow"
+              # would have been a red run.
+              REF="origin/master"
+            else
+              REF="${{ github.event.pull_request.base.sha }}"
+            fi
+
+            yq -o=json build/images.yml \
+              | python3 build/graph.py --changed-from "$REF" > /tmp/plan.json
+          fi
+
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          p = json.load(open("/tmp/plan.json"))
+          stages = p["stages"]
+          if len(stages) > 2:
+              raise SystemExit(
+                  "the dependency graph is %d levels deep, this workflow has 2 "
+                  "stages. Add a third stage rather than building a child on a "
+                  "stale parent." % len(stages))
+          while len(stages) < 2:
+              stages.append([])
+          # Stage 0 is two jobs: the images stage 1 is built on, and the
+          # leaves. Stage 1 needs only the first, so a child does not queue
+          # behind an unrelated 40-minute build.
+          print("stage0=%s" % json.dumps(p["stage0_parents"]))
+          print("stage0_leaves=%s" % json.dumps(p["stage0_leaves"]))
+          print("stage1=%s" % json.dumps(stages[1]))
+          print("count0=%d" % len(p["stage0_parents"]))
+          print("count0_leaves=%d" % len(p["stage0_leaves"]))
+          print("count1=%d" % len(stages[1]))
+          print("remote=%s" % json.dumps(p["remote"]))
+          print("parked=%s" % json.dumps(p["parked"]))
+          print("pushed=%s" % "${{ env.PUSHED }}")
+          PY
+
+          {
+            echo "### Images affected by this change"
+            echo
+            python3 - <<'PY'
+          import json
+          p = json.load(open("/tmp/plan.json"))
+          for label, key in (("built here", "runner"),
+                             ("needs build/remote.sh", "remote"),
+                             ("parked, not built", "parked")):
+              items = p[key]
+              if items:
+                  names = [i["id"] if isinstance(i, dict) else i for i in items]
+                  print("- **%s**: %s" % (label, ", ".join(names)))
+          if not p["affected"]:
+              print("Nothing: no Dockerfile or build input changed.")
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn about images a runner cannot hold
+        if: steps.graph.outputs.remote != '[]'
+        shell: bash
+        run: |
+          echo "::warning::These images are too big for a GitHub runner and are not built here:"
+          echo '${{ steps.graph.outputs.remote }}' | python3 -c \
+            'import json,sys; [print("  " + i["id"]) for i in json.load(sys.stdin)]'
+          echo "Build them outside CI, see build/README.md."
+
+  # The images stage 1 is built on. Separate from the leaves so that stage 1
+  # waits for its parent and not for the slowest unrelated image in the run.
+  stage0:
+    name: Build ${{ matrix.image.id }}
+    needs: plan
+    if: needs.plan.outputs.count0 != '0'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJson(needs.plan.outputs.stage0) }}
+
+    steps:
+      # The action is in this repository, so it has to be checked out before
+      # it can be used: a local `uses:` is resolved from the workspace, and
+      # the workspace is empty until this step runs.
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/build-stage0
+        with:
+          image: ${{ toJson(matrix.image) }}
+          push: ${{ env.PUSHED }}
+          pushed: ${{ needs.plan.outputs.pushed }}
+          run_id: ${{ github.run_id }}
+          dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub_password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry_username: ${{ secrets.REGISTRY_USERNAME }}
+          registry_password: ${{ secrets.REGISTRY_PASSWORD }}
+
+  # Everything else in the first stage. Nothing in this run is built on it, so
+  # stage 1 does not wait for it and it can take as long as it likes.
+  stage0-leaves:
+    name: Build ${{ matrix.image.id }}
+    needs: plan
+    if: needs.plan.outputs.count0_leaves != '0'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJson(needs.plan.outputs.stage0_leaves) }}
+
+    steps:
+      # The action is in this repository, so it has to be checked out before
+      # it can be used: a local `uses:` is resolved from the workspace, and
+      # the workspace is empty until this step runs.
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/build-stage0
+        with:
+          image: ${{ toJson(matrix.image) }}
+          push: ${{ env.PUSHED }}
+          pushed: ${{ needs.plan.outputs.pushed }}
+          run_id: ${{ github.run_id }}
+          dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub_password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry_username: ${{ secrets.REGISTRY_USERNAME }}
+          registry_password: ${{ secrets.REGISTRY_PASSWORD }}
+
+  stage1:
+    name: Build ${{ matrix.image.id }}
+    needs: [plan, stage0]
+    if: needs.plan.outputs.count1 != '0'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ${{ fromJson(needs.plan.outputs.stage1) }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Docker meta
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ${{ matrix.image.registry }}/${{ matrix.image.name }}
+          tags: |
+            type=sha,enable=${{ env.PUSHED == 'true' }}
+            type=raw,value=ci-${{ github.run_id }}
+            type=raw,value=latest,enable=${{ env.PUSHED == 'true' }}
+
+      - name: Fetch the parent built in this run
+        if: needs.plan.outputs.pushed != 'true' && matrix.image.base_id
+        uses: actions/download-artifact@v8
+        with:
+          name: stage0-${{ matrix.image.base_id }}
+          path: /tmp/parent
+
+      # The artifact is a tar of an OCI layout. Unpacked, it is a directory
+      # buildx can read as a named build context -- which is the only way a
+      # child can see a parent that was never pushed, because the
+      # `docker-container` driver does not look at the daemon's images.
+      - name: Unpack the parent as an OCI layout
+        if: needs.plan.outputs.pushed != 'true' && matrix.image.base_id
+        run: |
+          mkdir -p /tmp/parent/oci
+          tar -xf /tmp/parent/image.tar -C /tmp/parent/oci
+
+      - name: Build
+        uses: ./.github/actions/build-image
+        with:
+          image: ${{ toJson(matrix.image) }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          push: ${{ env.PUSHED }}
+          run_id: ${{ github.run_id }}
+          parent_layout: ${{ needs.plan.outputs.pushed != 'true' && matrix.image.base_id && '/tmp/parent/oci' || '' }}
+          dockerhub_username: ${{ secrets.DOCKERHUB_USERNAME }}
+          dockerhub_password: ${{ secrets.DOCKERHUB_TOKEN }}
+          registry_username: ${{ secrets.REGISTRY_USERNAME }}
+          registry_password: ${{ secrets.REGISTRY_PASSWORD }}

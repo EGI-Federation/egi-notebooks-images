@@ -1,0 +1,91 @@
+---
+name: Build one image of the first stage
+description: >-
+  Checkout, tag, build and hand off one image of the first stage. The two
+  first-stage jobs of `.github/workflows/images.yml` call this -- the images
+  stage 1 is built on, and the leaves -- so they cannot drift apart: the first
+  version of that workflow had the same bug written twice.
+
+inputs:
+  image:
+    description: One entry of the plan, as JSON (see build/graph.py).
+    required: true
+  push:
+    description: >-
+      '"true" to push to the registry, "false" to keep the image local -- in
+      the daemon, or in the OCI layout named by `oci_dest`.'
+    required: true
+  pushed:
+    description: >-
+      The same value as `push`, as the plan job reports it. A composite action
+      cannot read `env`, and `env.PUSHED` does not work in a step `if:`, so it
+      arrives as an input.
+    required: true
+  run_id:
+    description: github.run_id, the tag the next stage builds on.
+    required: true
+  dockerhub_username:
+    required: true
+  dockerhub_password:
+    required: true
+  registry_username:
+    description: For any registry that is not Docker Hub.
+    required: false
+    default: ""
+  registry_password:
+    required: false
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Docker meta
+      id: meta
+      uses: docker/metadata-action@v6
+      with:
+        images: ${{ fromJSON(inputs.image).registry }}/${{ fromJSON(inputs.image).name }}
+        tags: |
+          # `sha-<short>` is the immutable identity of a *published* build,
+          # so it only exists when the build is published. It also has to go
+          # when the image travels as an OCI layout: that layout must hold
+          # exactly one tag, or `oci-layout://` cannot resolve it.
+          type=sha,enable=${{ inputs.pushed == 'true' }}
+          # The tag the next stage builds on. It carries the run id so a
+          # child can never pick up a parent from an older run.
+          type=raw,value=ci-${{ inputs.run_id }}
+          # What a child falls back to when its parent is not rebuilt in
+          # the same run. The old workflow pushed `latest` for every image;
+          # this one had stopped, which is a regression, and without it a
+          # child whose parent is not in the plan has nothing to build on.
+          type=raw,value=latest,enable=${{ inputs.pushed == 'true' }}
+
+    - name: Build
+      uses: ./.github/actions/build-image
+      with:
+        image: ${{ inputs.image }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        push: ${{ inputs.push }}
+        run_id: ${{ inputs.run_id }}
+        # Nothing is pushed, so the next stage cannot pull this image from a
+        # registry. It travels as an OCI layout instead -- the same idea as
+        # the artifact the old d4science workflow used for its base, but in
+        # a form the `docker-container` driver can read back.
+        #
+        # Only when a child is in this run: `needs_handoff`, not "has
+        # children". Writing a 12 GB tar for an image nothing here builds on
+        # is most of the build time, and `--image d4science-base` used to do
+        # exactly that.
+        oci_dest: ${{ inputs.pushed != 'true' && fromJSON(inputs.image).needs_handoff && '/tmp/image.tar' || '' }}
+        dockerhub_username: ${{ inputs.dockerhub_username }}
+        dockerhub_password: ${{ inputs.dockerhub_password }}
+        registry_username: ${{ inputs.registry_username }}
+        registry_password: ${{ inputs.registry_password }}
+
+    - name: Upload the image for the next stage
+      if: inputs.pushed != 'true' && fromJSON(inputs.image).needs_handoff
+      uses: actions/upload-artifact@v7
+      with:
+        name: stage0-${{ fromJSON(inputs.image).id }}
+        path: /tmp/image.tar
+        retention-days: 1

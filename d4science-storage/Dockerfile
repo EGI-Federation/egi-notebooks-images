@@ -1,4 +1,8 @@
-FROM openjdk:11
+# `openjdk:11` was removed from Docker Hub: the `openjdk` repository now only
+# carries early-access JDK 28 tags. Temurin is the successor build of the same
+# OpenJDK 11, on Ubuntu jammy, which is what this image needs for apt and
+# libfuse2.
+FROM eclipse-temurin:11-jre-jammy
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libfuse2 fuse \
