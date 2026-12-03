@@ -9,7 +9,21 @@ RUN apt-get update && \
 
 USER $NB_UID
 
-RUN mamba install --channel conda-forge -y -q \
+# `micromamba` instead of `mamba`: same libmamba solver, faster front end.
+# This list is why the change exists. With `mamba` it ran 1h54m on a GitHub
+# runner and then died with SIGABRT -- the solver ran out of memory, and
+# because the command is `-q` it printed nothing for two hours before it did.
+# `micromamba` solves the same list in 6m03s. Measured on 2026-12-03,
+# `--dry-run` so the number is the solve and not the download.
+#
+# The binary is pinned by version and checksum: `latest` would make the build
+# depend on the day it ran.
+RUN curl -fsSL -o "${CONDA_DIR}/bin/micromamba" \
+        https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 \
+    && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  ${CONDA_DIR}/bin/micromamba" \
+        | sha256sum -c - \
+    && chmod +x "${CONDA_DIR}/bin/micromamba" \
+    && MAMBA_ROOT_PREFIX="${CONDA_DIR}" micromamba install -p "${CONDA_DIR}" --channel conda-forge -y -q \
         #pkg-config \
         libsecret \
         r-base=4.3.3 \
