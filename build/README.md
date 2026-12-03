@@ -95,8 +95,8 @@ published, the child pulls it and the parent is only in the plan when it changed
 itself. If it is not published — `unpublished: true` in the manifest — it is
 built during the same run and handed over as `ci-<run_id>`.
 
-Today that is `d4science-base` and nothing else, because it is not on Docker Hub.
-Publishing it is one line in the manifest: delete `unpublished: true`.
+`d4science-base` was the only one until 2026-12-03, when it was published; the
+field stays for the next image that needs it.
 
 The graph is two levels deep today. `plan` fails loudly if it ever gets deeper,
 rather than silently building a child on a stale parent.
