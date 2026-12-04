@@ -20,51 +20,26 @@ USER $NB_UID
 
 RUN pip install --no-cache-dir shortid
 
-# Back on `mamba`. `micromamba` was faster on this list when it was measured
-# on 2026-12-02 -- 3055s against 3775s -- but on 2026-12-04 it did not finish
-# in five hours, twice, while `mamba` had done the same list in 1h05m twice.
+# The environment is written down in `environment.pins`, one package per line,
+# and installed from there.
 #
-# The list is the problem, not the front end. `r-rgdal` wants `libgdal <3.9`
-# and the base has 3.9, so the solver has to walk a large downgrade cascade,
-# and how long that takes depends on the day the build runs. Pinning the list
-# is the fix; until then, the solver that has finished before is the one to
-# keep.
-RUN mamba install -y -q \
-        rdflib \
-        prov \
-        graphviz \
-        pydot \
-        lxml \
-        geojson \
-        pydap \
-        xarray \
-        cartopy \
-        ipyleaflet \
-        nbgitpuller \
-        r-plotly \
-        r-gdata \
-        r-rpostgres \
-        r-geojsonio \
-        r-rlang  \
-        r-rcpp \
-        r-vctrs \
-        r-pillar \
-        r-magrittr \
-        r-fansi \
-        r-crayon \
-        r-cli \
-        r-dbi \
-        r-cpp11 \
-        r-bh \
-        r-tibble \
-        r-hms \
-        r-jsonlite \
-        r-zip \
-        udunits2  \
-        r-rgdal \
-        r-pastecs \
-        r-factominer \
-        r-ggpubr \
+# Without it this list is a trap. `r-rgdal` wants a `libgdal` older than 3.9
+# and the base ships 3.9, so the solver has to walk a long chain of downgrades
+# before it can say yes: 22 downgrades and 160 installs, in the end. How long
+# that takes depends on the day. The same list has finished in an hour and has
+# also been killed at six hours, twice, with both `mamba` and `micromamba`.
+# The front end was never the problem.
+#
+# With the pins there is nothing left to search: 48 seconds, measured on
+# 2026-12-04. The pins are the environment of the last image that built
+# (sha-30a7537, 2026-12-03), read back with `conda list --explicit`.
+#
+# The price is that this image no longer follows its base on its own. When the
+# base moves, `environment.pins` has to be regenerated from a build that
+# worked, and that is a change of its own.
+COPY environment.pins /tmp/environment.pins
+
+RUN mamba install -y $(tr '\n' ' ' < /tmp/environment.pins) \
     && conda clean -tipy
 
 RUN Rscript  -e "remotes::install_github('eblondel/geoflow', \
