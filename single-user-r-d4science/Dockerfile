@@ -20,20 +20,16 @@ USER $NB_UID
 
 RUN pip install --no-cache-dir shortid
 
-# `micromamba` instead of `mamba`: same libmamba solver, faster front end.
-# Here the solve is almost the whole build -- 63 minutes of 66 -- and
-# micromamba does it in 51. Measured on 2026-12-02 on a GitHub runner, same
-# image, same list, `--dry-run` so the number is the solve and not the
-# download: `mamba` 3775s, `micromamba` 3055s.
+# Back on `mamba`. `micromamba` was faster on this list when it was measured
+# on 2026-12-02 -- 3055s against 3775s -- but on 2026-12-04 it did not finish
+# in five hours, twice, while `mamba` had done the same list in 1h05m twice.
 #
-# The binary is pinned by version and checksum: `latest` would make the build
-# depend on the day it ran.
-RUN curl -fsSL -o "${CONDA_DIR}/bin/micromamba" \
-        https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 \
-    && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  ${CONDA_DIR}/bin/micromamba" \
-        | sha256sum -c - \
-    && chmod +x "${CONDA_DIR}/bin/micromamba" \
-    && MAMBA_ROOT_PREFIX="${CONDA_DIR}" micromamba install -p "${CONDA_DIR}" -y -q \
+# The list is the problem, not the front end. `r-rgdal` wants `libgdal <3.9`
+# and the base has 3.9, so the solver has to walk a large downgrade cascade,
+# and how long that takes depends on the day the build runs. Pinning the list
+# is the fix; until then, the solver that has finished before is the one to
+# keep.
+RUN mamba install -y -q \
         rdflib \
         prov \
         graphviz \
