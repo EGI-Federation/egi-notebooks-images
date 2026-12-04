@@ -29,7 +29,12 @@ ARG SKLEARN_ALLOW_DEPRECATED_SKLEARN_PACKAGE_INSTALL=True
 # -------------------------------
 # SoBigData ++ specific libraries
 # -------------------------------
-RUN mamba install -y --quiet \
+# `micromamba` instead of `mamba`: same libmamba solver, faster front end.
+# 69s to 31s on this list, measured on 2026-12-02 on a GitHub runner with
+# `--dry-run`. Nothing builds this image today -- it is parked -- so the
+# change is here because the binary comes from `d4science-base` and it costs
+# one line.
+RUN MAMBA_ROOT_PREFIX="${CONDA_DIR}" micromamba install -p "${CONDA_DIR}" -y --quiet \
         pyspark \
         transformers \
         rtree \

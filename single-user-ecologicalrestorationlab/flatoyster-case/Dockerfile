@@ -1,5 +1,9 @@
 
-FROM quay.io/jupyter/minimal-notebook AS base
+# Pinned by digest: `latest` moved to Python 3.14 on 2026-12-03 and this list
+# no longer solves against it. This is the digest that was `latest` before
+# that: Python 3.13.18. Bumping the list to 3.14 is the other way out, and it
+# is a change of its own.
+FROM quay.io/jupyter/minimal-notebook@sha256:a03102ca3d8ebd96984821404d769b46a69126997ae013de2af9242765c62342 AS base
 
 RUN mamba install --yes -c conda-forge \
     python==3.13 \
