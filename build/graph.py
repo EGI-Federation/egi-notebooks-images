@@ -288,10 +288,8 @@ def with_ancestors(ids, parents, published):
     not published -- `unpublished: true` in the manifest -- has to be built in
     the same run, because there is nothing to pull.
 
-    Today that is `d4science-base` and nothing else. It is not on Docker Hub,
-    so every child of it drags it into the plan, and a one-line change to a
-    child costs a base rebuild. Publishing it is one line in the manifest:
-    delete `unpublished: true` and children pull it instead.
+    `d4science-base` was the only one until 2026-12-03, when it was published;
+    the field stays for the next image that needs it.
     """
     out = set(ids)
     queue = list(ids)

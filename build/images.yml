@@ -33,13 +33,10 @@ images:
     name: d4science-base
     registry: eginotebooks
     dockerfile: d4science-base/Dockerfile
-    # Not on Docker Hub: `eginotebooks/d4science-base` does not exist, and
-    # neither does the `notebooks-d4science-base` the old workflow pushed to.
-    # So a child cannot be built FROM it, and every child drags the base into
-    # the plan -- a one-line change to a child costs a base rebuild.
-    # Delete this line once it is published, and children will pull it
-    # instead of rebuilding it.
-    unpublished: true
+    # Published since 2026-12-03 (PR #337), so a child pulls it instead of
+    # dragging it into the plan. Until then it carried `unpublished: true`
+    # and every child rebuilt it: a one-line change to a child cost a base
+    # rebuild.
 
   # --- family EGI: one multi-stage Dockerfile, three published targets -----
   # PR #330 collapsed six Dockerfiles into this one. `base` and `full-base`

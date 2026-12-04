@@ -41,10 +41,10 @@ plan when it changed itself. If it is not published — `unpublished: true` in t
 manifest — there is nothing to pull, so it is built during the same run and handed
 over.
 
-Today that is `d4science-base` and nothing else: it is not on Docker Hub, so
-every child of it drags it into the plan, and a one-line change to a child costs
-a base rebuild. Publishing it is one line in the manifest: delete
-`unpublished: true` and children pull it instead of rebuilding it.
+`d4science-base` was the only one until 2026-12-03: it was not on Docker Hub, so
+every child dragged it into the plan and a one-line change to a child cost a base
+rebuild. It is published now, so nothing carries `unpublished: true` and the
+field stays for the next image that needs it.
 
 A `parked` image is the other exception: it is not built, so it does not drag its
 parents into the plan.
