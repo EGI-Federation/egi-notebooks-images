@@ -5,7 +5,7 @@
 FROM eclipse-temurin:11-jre-jammy
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libfuse2 fuse \
+    && apt-get install -y --no-install-recommends libfuse2 fuse tini \
     && rm -rf /var/lib/apt/lists/*
 
 ARG FUSE_JAR=https://nexus.d4science.org/nexus/content/repositories/gcube-snapshots/org/gcube/data-access/sh-fuse-integration/3.0.0-SNAPSHOT/sh-fuse-integration-3.0.0-20241201.110429-3.jar
@@ -21,4 +21,5 @@ RUN mkdir /workspace && chown 1000:100 /workspace
 
 USER 1000
 
+ENTRYPOINT ["tini", "-e", "143", "-e", "137", "--"]
 CMD ["/mount.sh"]
