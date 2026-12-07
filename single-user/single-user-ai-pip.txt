@@ -3,6 +3,5 @@ torchvision
 torchaudio
 fastai
 tflearn
-eo-learn
 tensorflow
 elyra
