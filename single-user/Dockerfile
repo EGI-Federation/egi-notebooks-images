@@ -113,7 +113,7 @@ RUN mamba install -y -f /tmp/single-user-eosc-no-pip.yml \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-eosc-no-pip.yml /tmp/single-user-eosc-pip.yml
+    && rm /tmp/single-user-eosc-no-pip.yml /tmp/single-user-eosc-pip.txt
 
 # EOSC customisation
 # TODO: trigger image build on changes to these files
@@ -147,6 +147,6 @@ COPY --chown=$NB_UID:$NB_GID single-user-ai-pip.txt /tmp/single-user-ai-pip.txt
 RUN pip install --no-cache-dir -r /tmp/single-user-ai-pip.txt \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-ai-pip.yml
+    && rm /tmp/single-user-ai-pip.txt
 
 RUN jupyter lab build
