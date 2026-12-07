@@ -70,26 +70,32 @@ RUN apt-get update \
 
 USER $NB_UID
 
-COPY --chown=$NB_UID:$NB_GID full-base.yml /tmp/full-base.yml
+COPY --chown=$NB_UID:$NB_GID full-base-no-pip.yml /tmp/full-base-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID full-base-pip.yml /tmp/full-base-pip.yml
 
-RUN mamba install -y -f /tmp/full-base.yml \
+
+RUN mamba install -y -f /tmp/full-base-no-pip.yml \
+    && mamba install -y -f /tmp/full-base-pip.yml \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/full-base.yml
+    && rm /tmp/full-base-no-pip.yml /tmp/full-base-pip.yml
 
 #
 # SINGLE USER EGI
 #
 FROM full-base AS single-user
 
-COPY --chown=$NB_UID:$NB_GID single-user.yml /tmp/single-user.yml
+COPY --chown=$NB_UID:$NB_GID single-user-no-pip.yml /tmp/single-user-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID single-user-pip.yml /tmp/single-user-pip.yml
 
-RUN mamba install -y -f /tmp/single-user.yml \
+
+RUN mamba install -y -f /tmp/single-user-no-pip.yml \
+    && mamba install -y -f /tmp/single-user-pip.yml \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user.yml
+    && rm /tmp/single-user-no-pip.yml /tmp/single-user-pip.yml
 
 RUN jupyter lab build
 
@@ -98,13 +104,16 @@ RUN jupyter lab build
 #
 FROM full-base AS single-user-eosc
 
-COPY --chown=$NB_UID:$NB_GID single-user-eosc.yml /tmp/single-user-eosc.yml
+COPY --chown=$NB_UID:$NB_GID single-user-eosc-no-pip.yml /tmp/single-user-eosc-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID single-user-eosc-pip.yml /tmp/single-user-eosc-pip.yml
 
-RUN mamba install -y -f /tmp/single-user-eosc.yml \
+
+RUN mamba install -y -f /tmp/single-user-eosc-no-pip.yml \
+    && mamba install -y -f /tmp/single-user-eosc-pip.yml \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-eosc.yml
+    && rm /tmp/single-user-eosc-no-pip.yml /tmp/single-user-eosc-pip.yml
 
 # EOSC customisation
 # TODO: trigger image build on changes to these files
@@ -133,12 +142,12 @@ RUN brew analytics off
 #
 FROM base AS single-user-ai
 
-COPY --chown=$NB_UID:$NB_GID single-user-ai.yml /tmp/single-user-ai.yml
+COPY --chown=$NB_UID:$NB_GID single-user-ai-pip.yml /tmp/single-user-ai-pip.yml
 
-RUN mamba install -y -f /tmp/single-user-ai.yml \
+RUN mamba install -y -f /tmp/single-user-ai-pip.yml \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-ai.yml
+    && rm /tmp/single-user-ai-pip.yml
 
 RUN jupyter lab build
