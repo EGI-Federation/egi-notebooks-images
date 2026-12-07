@@ -19,6 +19,3 @@ dependencies:
   - "nodejs"
   - "shortid"
   - "nbgitpuller"
-
-  - pip:
-      - git+https://github.com/EGI-Federation/notebooks-resource-warning

@@ -30,7 +30,8 @@ RUN mamba install -y -f /tmp/base.yml \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/base.yml
+    && rm /tmp/base.yml \
+    && pip install --no-cache-dir git+https://github.com/EGI-Federation/notebooks-resource-warning
 
 COPY --chown=$NB_UID:$NB_GID overrides.json /opt/conda/share/jupyter/lab/settings/
 
