@@ -24,14 +24,15 @@ RUN curl https://raw.githubusercontent.com/kadwanev/retry/master/retry \
 
 USER $NB_UID
 
-COPY --chown=$NB_UID:$NB_GID base.yml /tmp/base.yml
+COPY --chown=$NB_UID:$NB_GID base-no-pip.yml /tmp/base-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID base-pip.yml /tmp/base-pip.yml
 
-RUN mamba install -y -f /tmp/base.yml \
+RUN mamba install -y -f /tmp/base-no-pip.yml \
+    && mamba install -y -f /tmp/base-pip.yml \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/base.yml \
-    && pip install --no-cache-dir git+https://github.com/EGI-Federation/notebooks-resource-warning
+    && rm /tmp/base-no-pip.yml /tmp/base-pip.yml
 
 COPY --chown=$NB_UID:$NB_GID overrides.json /opt/conda/share/jupyter/lab/settings/
 
