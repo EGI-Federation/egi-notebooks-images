@@ -1,12 +1,12 @@
 # 2026-10-26
-# hub-6.1.1
-# julia-1.13.2
-# lab-4.6.4
-# notebook-7.6.3
-# python-3.13.17
+# hub-6.2.0
+# julia-1.13.4
+# lab-4.6.7
+# notebook-7.6.6
+# python-3.14.10
 # r-4.5.3
 # ubuntu-26.04
-FROM quay.io/jupyter/datascience-notebook:4aa9f4159aaf AS base
+FROM quay.io/jupyter/datascience-notebook:8bf993244e0e AS base
 
 USER root
 
