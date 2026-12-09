@@ -408,6 +408,25 @@ def entry(n, by_id, parents, runner, targets):
         # the parent from the registry. The workflow uses this to fetch
         # the parent as an artifact instead.
         e["base_id"] = p["id"]
+    elif parents[n]:
+        # The parent is not in this run, so the child builds from the
+        # published one. A tag would move under it -- `latest` is pushed on
+        # every change to the base -- so the manifest records a digest. A
+        # parent without one is a defect, not a reason to fall back to a
+        # moving tag.
+        for name in parents[n]:
+            parent = by_id[name]
+            if parent.get("digest"):
+                e["base_image"] = (
+                    f"{parent['registry']}/{parent['name']}@{parent['digest']}"
+                )
+                break
+        else:
+            raise SystemExit(
+                "%s is built FROM %s, which is not in this run and records no "
+                "digest. Add `digest:` to its entry in build/images.yml."
+                % (n, ", ".join(parents[n]))
+            )
     # Tests to run against the built image. Defaults to the context's
     # `tests/`, and to `none` when there is no such directory: most
     # images have none, and `docker run -v` on a path that does not exist

@@ -91,9 +91,10 @@ do with it — on 2026-12-02 the base finished at 11m51s and `single-user-ai` at
 
 The plan includes the ancestors of everything it builds, but only the ones that
 have to be built. A child cannot be built without its parent; if the parent is
-published, the child pulls it and the parent is only in the plan when it changed
-itself. If it is not published — `unpublished: true` in the manifest — it is
-built during the same run and handed over as `ci-<run_id>`.
+published, the child pulls it at the digest the manifest records, and the parent
+is only in the plan when it changed itself. If it is not published —
+`unpublished: true` in the manifest — it is built during the same run and handed
+over as `ci-<run_id>`.
 
 `d4science-base` was the only one until 2026-12-03, when it was published; the
 field stays for the next image that needs it.
