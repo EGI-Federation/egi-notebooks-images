@@ -1,0 +1,7 @@
+torch
+torchvision
+torchaudio
+fastai
+tflearn
+tensorflow
+elyra

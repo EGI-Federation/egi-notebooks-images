@@ -1,0 +1,5 @@
+# Quantum SDKs that do not install with conda
+pennylane
+dwave-ocean-sdk
+# IM plugin
+git+https://github.com/grycap/apricotlab.git@v1.3.1
