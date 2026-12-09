@@ -126,7 +126,14 @@ runs:
           echo "base_image=parent" >> "$GITHUB_OUTPUT"
           echo "contexts=parent=oci-layout://$PARENT_LAYOUT" >> "$GITHUB_OUTPUT"
         elif [[ -n "$BASE_IMAGE" ]]; then
-          echo "base_image=$BASE_IMAGE:ci-$RUN_ID" >> "$GITHUB_OUTPUT"
+          # A digest is already a complete reference. A name is not: it needs
+          # the run's tag, so a child can never pick up a parent from an
+          # older run.
+          if [[ "$BASE_IMAGE" == *"@"* ]]; then
+            echo "base_image=$BASE_IMAGE" >> "$GITHUB_OUTPUT"
+          else
+            echo "base_image=$BASE_IMAGE:ci-$RUN_ID" >> "$GITHUB_OUTPUT"
+          fi
         fi
 
     - name: Build
