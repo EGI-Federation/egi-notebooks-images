@@ -1,0 +1,13 @@
+# `environment.pins` is a conda lock file: one `name=version=build` per line.
+# Gitleaks reads those lines as `key=value` assignments, and the packages whose
+# name contains a word like `key`, `token` or `client` -- `asttokens`,
+# `xkeyboard-config`, `jupyter_client` -- look like credentials to it. They are
+# package versions. Nothing else in the repository is exempt.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "conda pins are package versions, not credentials"
+paths = [
+  '''single-user-r-d4science/environment\.pins''',
+]

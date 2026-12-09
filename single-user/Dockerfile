@@ -1,12 +1,12 @@
 # 2026-10-26
-# hub-6.1.1
-# julia-1.13.2
-# lab-4.6.4
-# notebook-7.6.3
-# python-3.13.17
+# hub-6.2.0
+# julia-1.13.4
+# lab-4.6.7
+# notebook-7.6.6
+# python-3.14.10
 # r-4.5.3
 # ubuntu-26.04
-FROM quay.io/jupyter/datascience-notebook:4aa9f4159aaf AS base
+FROM quay.io/jupyter/datascience-notebook:8bf993244e0e AS base
 
 USER root
 
@@ -24,13 +24,15 @@ RUN curl https://raw.githubusercontent.com/kadwanev/retry/master/retry \
 
 USER $NB_UID
 
-COPY --chown=$NB_UID:$NB_GID base.yml /tmp/base.yml
+COPY --chown=$NB_UID:$NB_GID base-no-pip.yml /tmp/base-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID base-pip.txt /tmp/base-pip.txt
 
-RUN mamba install -y -f /tmp/base.yml \
+RUN mamba install -y -f /tmp/base-no-pip.yml \
+    && pip install --no-cache-dir -r /tmp/base-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/base.yml
+    && rm /tmp/base-no-pip.yml /tmp/base-pip.txt
 
 COPY --chown=$NB_UID:$NB_GID overrides.json /opt/conda/share/jupyter/lab/settings/
 
@@ -68,26 +70,32 @@ RUN apt-get update \
 
 USER $NB_UID
 
-COPY --chown=$NB_UID:$NB_GID full-base.yml /tmp/full-base.yml
+COPY --chown=$NB_UID:$NB_GID full-base-no-pip.yml /tmp/full-base-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID full-base-pip.txt /tmp/full-base-pip.txt
 
-RUN mamba install -y -f /tmp/full-base.yml \
+
+RUN mamba install -y -f /tmp/full-base-no-pip.yml \
+    && pip install --no-cache-dir -r /tmp/full-base-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/full-base.yml
+    && rm /tmp/full-base-no-pip.yml /tmp/full-base-pip.txt
 
 #
 # SINGLE USER EGI
 #
 FROM full-base AS single-user
 
-COPY --chown=$NB_UID:$NB_GID single-user.yml /tmp/single-user.yml
+COPY --chown=$NB_UID:$NB_GID single-user-no-pip.yml /tmp/single-user-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID single-user-pip.txt /tmp/single-user-pip.txt
 
-RUN mamba install -y -f /tmp/single-user.yml \
+
+RUN mamba install -y -f /tmp/single-user-no-pip.yml \
+    && pip install --no-cache-dir -r /tmp/single-user-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user.yml
+    && rm /tmp/single-user-no-pip.yml /tmp/single-user-pip.txt
 
 RUN jupyter lab build
 
@@ -96,13 +104,16 @@ RUN jupyter lab build
 #
 FROM full-base AS single-user-eosc
 
-COPY --chown=$NB_UID:$NB_GID single-user-eosc.yml /tmp/single-user-eosc.yml
+COPY --chown=$NB_UID:$NB_GID single-user-eosc-no-pip.yml /tmp/single-user-eosc-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID single-user-eosc-pip.txt /tmp/single-user-eosc-pip.txt
 
-RUN mamba install -y -f /tmp/single-user-eosc.yml \
+
+RUN mamba install -y -f /tmp/single-user-eosc-no-pip.yml \
+    && pip install --no-cache-dir -r /tmp/single-user-eosc-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-eosc.yml
+    && rm /tmp/single-user-eosc-no-pip.yml /tmp/single-user-eosc-pip.txt
 
 # EOSC customisation
 # TODO: trigger image build on changes to these files
@@ -131,12 +142,11 @@ RUN brew analytics off
 #
 FROM base AS single-user-ai
 
-COPY --chown=$NB_UID:$NB_GID single-user-ai.yml /tmp/single-user-ai.yml
+COPY --chown=$NB_UID:$NB_GID single-user-ai-pip.txt /tmp/single-user-ai-pip.txt
 
-RUN mamba install -y -f /tmp/single-user-ai.yml \
-    && mamba clean --all -f -y \
+RUN pip install --no-cache-dir -r /tmp/single-user-ai-pip.txt \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-ai.yml
+    && rm /tmp/single-user-ai-pip.txt
 
 RUN jupyter lab build
