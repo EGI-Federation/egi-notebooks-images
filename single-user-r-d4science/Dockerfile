@@ -20,55 +20,26 @@ USER $NB_UID
 
 RUN pip install --no-cache-dir shortid
 
-# `micromamba` instead of `mamba`: same libmamba solver, faster front end.
-# Here the solve is almost the whole build -- 63 minutes of 66 -- and
-# micromamba does it in 51. Measured on 2026-12-02 on a GitHub runner, same
-# image, same list, `--dry-run` so the number is the solve and not the
-# download: `mamba` 3775s, `micromamba` 3055s.
+# The environment is written down in `environment.pins`, one package per line,
+# and installed from there.
 #
-# The binary is pinned by version and checksum: `latest` would make the build
-# depend on the day it ran.
-RUN curl -fsSL -o "${CONDA_DIR}/bin/micromamba" \
-        https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 \
-    && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  ${CONDA_DIR}/bin/micromamba" \
-        | sha256sum -c - \
-    && chmod +x "${CONDA_DIR}/bin/micromamba" \
-    && MAMBA_ROOT_PREFIX="${CONDA_DIR}" micromamba install -p "${CONDA_DIR}" -y -q \
-        rdflib \
-        prov \
-        graphviz \
-        pydot \
-        lxml \
-        geojson \
-        pydap \
-        xarray \
-        cartopy \
-        ipyleaflet \
-        nbgitpuller \
-        r-plotly \
-        r-gdata \
-        r-rpostgres \
-        r-geojsonio \
-        r-rlang  \
-        r-rcpp \
-        r-vctrs \
-        r-pillar \
-        r-magrittr \
-        r-fansi \
-        r-crayon \
-        r-cli \
-        r-dbi \
-        r-cpp11 \
-        r-bh \
-        r-tibble \
-        r-hms \
-        r-jsonlite \
-        r-zip \
-        udunits2  \
-        r-rgdal \
-        r-pastecs \
-        r-factominer \
-        r-ggpubr \
+# Without it this list is a trap. `r-rgdal` wants a `libgdal` older than 3.9
+# and the base ships 3.9, so the solver has to walk a long chain of downgrades
+# before it can say yes: 22 downgrades and 160 installs, in the end. How long
+# that takes depends on the day. The same list has finished in an hour and has
+# also been killed at six hours, twice, with both `mamba` and `micromamba`.
+# The front end was never the problem.
+#
+# With the pins there is nothing left to search: 48 seconds, measured on
+# 2026-12-04. The pins are the environment of the last image that built
+# (sha-30a7537, 2026-12-03), read back with `conda list --explicit`.
+#
+# The price is that this image no longer follows its base on its own. When the
+# base moves, `environment.pins` has to be regenerated from a build that
+# worked, and that is a change of its own.
+COPY environment.pins /tmp/environment.pins
+
+RUN mamba install -y $(tr '\n' ' ' < /tmp/environment.pins) \
     && conda clean -tipy
 
 RUN Rscript  -e "remotes::install_github('eblondel/geoflow', \
