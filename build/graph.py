@@ -423,9 +423,9 @@ def entry(n, by_id, parents, runner, targets):
                 break
         else:
             raise SystemExit(
-                "%s is built FROM %s, which is not in this run and records no "
-                "digest. Add `digest:` to its entry in build/images.yml."
-                % (n, ", ".join(parents[n]))
+                f"{n} is built FROM {', '.join(parents[n])}, which is not in "
+                "this run and records no digest. Add `digest:` to its entry "
+                "in build/images.yml."
             )
     # Tests to run against the built image. Defaults to the context's
     # `tests/`, and to `none` when there is no such directory: most
