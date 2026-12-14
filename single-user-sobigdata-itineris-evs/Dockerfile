@@ -9,87 +9,33 @@ RUN apt-get update && \
 
 USER $NB_UID
 
-# `micromamba` instead of `mamba`: same libmamba solver, faster front end.
-# This list is why the change exists. With `mamba` it ran 1h54m on a GitHub
-# runner and then died with SIGABRT -- the solver ran out of memory, and
-# because the command is `-q` it printed nothing for two hours before it did.
-# `micromamba` solves the same list in 6m03s. Measured on 2026-12-03,
-# `--dry-run` so the number is the solve and not the download.
+# The environment is written down in `environment.pins`, one package per line,
+# and installed from there.
+#
+# Without it this list is a trap. With `mamba` it ran 1h54m on a GitHub runner
+# and died with SIGABRT; with `micromamba` it solved in 6m03s on 2026-12-03 and
+# then died the same way on 2026-12-09, after 2h27m. The solver runs out of
+# memory, and because the command is quiet it prints nothing for hours before
+# it does.
+#
+# With the pins there is nothing left to search. They are the environment of
+# the last image that built (sha-de34cbc, 2026-12-04), read back from it.
+#
+# Not in the list, and why: `geodata`, `terra`, `zen4R` and `ReLTER` are
+# installed from CRAN below; `pkg-config`, `sf`, `V8` and `MODIStsp` are not
+# needed.
 #
 # The binary is pinned by version and checksum: `latest` would make the build
 # depend on the day it ran.
+COPY environment.pins /tmp/environment.pins
+
 RUN curl -fsSL -o "${CONDA_DIR}/bin/micromamba" \
         https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-64 \
     && echo "701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd  ${CONDA_DIR}/bin/micromamba" \
         | sha256sum -c - \
     && chmod +x "${CONDA_DIR}/bin/micromamba" \
-    && MAMBA_ROOT_PREFIX="${CONDA_DIR}" micromamba install -p "${CONDA_DIR}" --channel conda-forge -y -q \
-        #pkg-config \
-        libsecret \
-        r-base=4.3.3 \
-        r-jqr \
-        r-xml2 \
-        r-dplyr \
-        r-ggplot2 \
-        r-purrr \
-        r-readr \
-        r-stringr \
-        r-tibble \
-        r-tidyr \
-        r-countrycode \
-        r-dtplyr \
-        # geodata ? \
-        r-geojsonsf \
-        r-ggforce \
-        r-httr2 \
-        r-jsonlite \
-        r-leaflet \
-        r-lifecycle \
-        r-lubridate \
-        r-magrittr \
-        r-qrcode \
-        r-raster \
-        r-rcolorbrewer \
-        r-rdpack \
-        r-rosm \
-        # sf ? \
-        r-spocc \
-        r-stringi \
-        r-taxize \
-        # r-terra \ namespace ‘terra’ 1.7-83 is being loaded, but >= 1.8.5 is required
-        r-tmap \
-        r-units \
-        r-webshot \
-        r-worrms \
-        r-xml \
-        r-xml2 \
-        # zen4R ? \
-        r-lattice \
-        r-latticeextra \
-        r-ncdf4 \
-        r-rastervis \
-        r-writexl \
-        r-readxl \
-        r-xts \
-        r-rlang \
-        r-shiny \
-        r-plyr \
-        r-zoo \
-        r-shinydashboard \
-        r-data.table \
-        r-lubridate \
-        r-devtools \
-        r-waffle \
-        # ReLTER ? \
-        r-rworldmap \
-        r-gdalutilities \
-        # V8 ? \
-        r-protolite \
-        r-geojson \
-        r-geojsonio \
-        # MODIStsp ? \
-        r-rnaturalearth \
-        r-xslt \
+    && MAMBA_ROOT_PREFIX="${CONDA_DIR}" micromamba install -p "${CONDA_DIR}" --channel conda-forge -y \
+        $(tr '\n' ' ' < /tmp/environment.pins) \
     && conda clean -tipy \
     && conda clean --all
 
