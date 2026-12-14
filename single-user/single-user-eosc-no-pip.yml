@@ -2,4 +2,4 @@ name: base
 channels:
   - conda-forge
 dependencies:
-  - "sisl[viz]"
+  - "sisl=0.20.0=py314h4d66ef2_3"

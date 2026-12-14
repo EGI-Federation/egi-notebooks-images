@@ -3,8 +3,8 @@ channels:
   - conda-forge
 dependencies:
   # quantum SDKs
-  - "amazon-braket-sdk"
-  - "qiskit"
-  - "qiskit-machine-learning"
+  - "amazon-braket-sdk=1.128.2=pyhd8ed1ab_0"
+  - "qiskit=2.6.3=py311h7b25dd4_0"
+  - "qiskit-machine-learning=0.9.1=pyh5ded981_1"
   # for circuit drawing in qiskit
-  - "pylatexenc"
+  - "pylatexenc=2.11=pyhd8ed1ab_0"
