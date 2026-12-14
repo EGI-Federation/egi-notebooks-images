@@ -2,12 +2,16 @@
 # Gitleaks reads those lines as `key=value` assignments, and the packages whose
 # name contains a word like `key`, `token` or `client` -- `asttokens`,
 # `xkeyboard-config`, `jupyter_client` -- look like credentials to it. They are
-# package versions. Nothing else in the repository is exempt.
+# package versions.
+#
+# The Julia manifests are the same story: `AxisKeys = "94b1ba4f-..."` is a
+# package name and its UUID. Nothing else in the repository is exempt.
 [extend]
 useDefault = true
 
 [allowlist]
-description = "conda pins are package versions, not credentials"
+description = "conda pins and Julia manifests are package versions, not credentials"
 paths = [
-  '''single-user-r-d4science/environment\.pins''',
+  '''environment\.pins''',
+  '''julia/.*Manifest\.toml''',
 ]
