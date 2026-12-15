@@ -5,8 +5,8 @@ FROM quay.io/jupyter/datascience-notebook@sha256:4b93f99fc05b7a4d2318bc1a25ca360
 USER root
 
 RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g; s|http://security.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g' /etc/apt/sources.list.d/ubuntu.sources \
-    && apt-get update && \
-    apt-get install -y \
+    && apt-get -o Acquire::Retries=5 update && \
+    apt-get -o Acquire::Retries=5 install -y \
         jq=1.7.1-3ubuntu0.24.04.3 \
         libjq-dev=1.7.1-3ubuntu0.24.04.3 \
         libxml2-dev=2.9.14+dfsg-1.3ubuntu3.10 \

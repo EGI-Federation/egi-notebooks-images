@@ -16,8 +16,8 @@ FROM quay.io/jupyter/datascience-notebook@sha256:6d96950fea138c48cf72ab09612ef40
 USER root
 
 RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g; s|http://security.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g' /etc/apt/sources.list.d/ubuntu.sources \
-    && apt-get update \
-    && apt-get install --no-install-recommends -y \
+    && apt-get -o Acquire::Retries=5 update \
+    && apt-get -o Acquire::Retries=5 install --no-install-recommends -y \
         less=668-1build1 \
         graphviz=14.1.2-1ubuntu1 \
         vim=2:9.1.2141-1ubuntu4.10 \
@@ -61,12 +61,12 @@ FROM base AS full-base
 
 USER root
 
-RUN apt-get update \
+RUN apt-get -o Acquire::Retries=5 update \
     # Octave
-    && apt-get install --install-recommends -y \
+    && apt-get -o Acquire::Retries=5 install --install-recommends -y \
         octave=11.1.0-3 octave-signal=1.4.7-1build1 gnuplot=6.0.2+dfsg1-2ubuntu2 \
     # RStudio
-    && apt-get install -y gdebi-core=0.9.5.8 \
+    && apt-get -o Acquire::Retries=5 install -y gdebi-core=0.9.5.8 \
     && wget -q https://download2.rstudio.org/server/jammy/amd64/rstudio-server-2026.10.1-239-amd64.deb \
     && gdebi -n rstudio-server-2026.10.1-239-amd64.deb \
     && rm rstudio-server-2026.10.1-239-amd64.deb \
