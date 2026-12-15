@@ -1,0 +1,12 @@
+aiofiles==22.1.0
+aiosqlite==0.22.1
+entrypoints==0.4.2
+jupyter-client==7.4.9
+jupyter-server-fileid==0.10.0
+jupyter-server-ydoc==0.8.0
+jupyter-ydoc==0.2.5
+jupyterlab==3.6.8
+jupyterlab-topbar==0.6.1
+notebook==6.5.7
+y-py==0.6.2
+ypy-websocket==0.8.4

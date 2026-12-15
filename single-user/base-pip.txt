@@ -1,1 +1,1 @@
-git+https://github.com/EGI-Federation/notebooks-resource-warning
+git+https://github.com/EGI-Federation/notebooks-resource-warning@af8bc7cd5e5f19e129e976260f03ea48200b833c

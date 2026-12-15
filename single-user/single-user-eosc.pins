@@ -1,0 +1,5 @@
+hdf4=4.2.15=h9bf83ae_9
+libnetcdf=4.10.1=nompi_h2fe5489_203
+libzip=1.12.1=h6008cf6_0
+netcdf4=1.7.5=nompi_py311hd34d2e2_101
+sisl=0.20.0=py314h4d66ef2_3

@@ -1,5 +1,5 @@
 # File Sync & Sharing health status extension
-git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/owncloud-mount-health-extension
+git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/owncloud-mount-health-extension@82016256e29041095ea0d4bbb07da34d379a2447
 # EOSC Styling extension
-git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/eosc-styling
-git+https://github.com/dipc-cc/hubbard.git
+git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/eosc-styling@34118457b4123d76c9f83ef22a52bde34631d8d6
+git+https://github.com/dipc-cc/hubbard.git@d71199d652aa4517973d496e791405afe2e04916

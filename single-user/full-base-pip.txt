@@ -1,6 +1,6 @@
-nbtop
+nbtop==0.6.0
 # share-manager extensions
-git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/user-sharing-extension
-git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/jupyterlab-token-acquirer
+git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/user-sharing-extension@36af6af5e1cafcc0f1fa22dc2a92d583670a83f1
+git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/jupyterlab-token-acquirer@a723a14aa373ce4c7b69d6a182c092221cfde45f
 # conda-switcher extension
-git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/conda-switcher
+git+https://gitlab.cesnet.cz/702/projekty/eosc-notebooks/conda-switcher@88f2aafdcf0cd9929cf24622a9fe76f56b801b0a
