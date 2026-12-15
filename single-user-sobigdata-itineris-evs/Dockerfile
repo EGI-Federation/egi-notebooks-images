@@ -52,20 +52,19 @@ ENV LIBRARY_PATH='/usr/lib/x86_64-linux-gnu'
 RUN Rscript -e "install.packages(\
                 c('geodata',\
                   'zen4R'), \
-                   repos = c('http://cran.r-project.org'))"
+                   repos = c('https://packagemanager.posit.co/cran/2026-12-14'))"
 
 ENV PROJ_LIB=/opt/conda/share/proj
 
 RUN Rscript -e "install.packages(\
                 c('terra'), \
-                repos = c('http://cran.r-project.org'))"
+                repos = c('https://packagemanager.posit.co/cran/2026-12-14'))"
 
-RUN Rscript -e "install.packages(\
-                c('ReLTER'), \
-                repos = c('https://ropensci.r-universe.dev'))"
+RUN Rscript -e "download.file('https://ropensci.r-universe.dev/src/contrib/ReLTER_3.1.2.tar.gz?sha256=c26480f9d1733529759dc387d8724c542cc9d4a3ad6149dbffc5aaf92bb9202b&file=/ReLTER_3.1.2.tar.gz', '/tmp/ReLTER.tar.gz'); install.packages('/tmp/ReLTER.tar.gz', repos = NULL, type = 'source')"
 
 # -------------------------------
 # JupyterLab extensions
 # -------------------------------
-RUN pip install --no-cache-dir jupyterlab-topbar
+COPY constraints.txt /tmp/constraints.txt
+RUN pip install --no-cache-dir -c /tmp/constraints.txt jupyterlab-topbar
 RUN jupyter labextension disable @jupyterlab/filebrowser-extension:share-file

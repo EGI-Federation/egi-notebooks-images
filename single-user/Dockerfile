@@ -8,6 +8,11 @@
 # ubuntu-26.04
 FROM quay.io/jupyter/datascience-notebook@sha256:6d96950fea138c48cf72ab09612ef401ada3a042fe27498f560f66615ff6a3b1 AS base
 
+# The `*-no-pip.yml` files are what we ask for. The `*.pins` files are what
+# the last build installed, one package per line, and are what the build
+# installs from. To change a package, edit the yml, rebuild, and write the
+# new pins from the build log.
+
 USER root
 
 RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g; s|http://security.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g' /etc/apt/sources.list.d/ubuntu.sources \
@@ -25,15 +30,15 @@ RUN curl https://raw.githubusercontent.com/kadwanev/retry/20997c7712a4d70c7243c5
 
 USER $NB_UID
 
-COPY --chown=$NB_UID:$NB_GID base-no-pip.yml /tmp/base-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID base.pins /tmp/base.pins
 COPY --chown=$NB_UID:$NB_GID base-pip.txt /tmp/base-pip.txt
 
-RUN mamba install -y -f /tmp/base-no-pip.yml \
+RUN mamba install -y $(tr '\n' ' ' < /tmp/base.pins) \
     && pip install --no-cache-dir -r /tmp/base-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/base-no-pip.yml /tmp/base-pip.txt
+    && rm /tmp/base.pins /tmp/base-pip.txt
 
 COPY --chown=$NB_UID:$NB_GID overrides.json /opt/conda/share/jupyter/lab/settings/
 
@@ -71,32 +76,32 @@ RUN apt-get update \
 
 USER $NB_UID
 
-COPY --chown=$NB_UID:$NB_GID full-base-no-pip.yml /tmp/full-base-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID full-base.pins /tmp/full-base.pins
 COPY --chown=$NB_UID:$NB_GID full-base-pip.txt /tmp/full-base-pip.txt
 
 
-RUN mamba install -y -f /tmp/full-base-no-pip.yml \
+RUN mamba install -y $(tr '\n' ' ' < /tmp/full-base.pins) \
     && pip install --no-cache-dir -r /tmp/full-base-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/full-base-no-pip.yml /tmp/full-base-pip.txt
+    && rm /tmp/full-base.pins /tmp/full-base-pip.txt
 
 #
 # SINGLE USER EGI
 #
 FROM full-base AS single-user
 
-COPY --chown=$NB_UID:$NB_GID single-user-no-pip.yml /tmp/single-user-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID single-user.pins /tmp/single-user.pins
 COPY --chown=$NB_UID:$NB_GID single-user-pip.txt /tmp/single-user-pip.txt
 
 
-RUN mamba install -y -f /tmp/single-user-no-pip.yml \
+RUN mamba install -y $(tr '\n' ' ' < /tmp/single-user.pins) \
     && pip install --no-cache-dir -r /tmp/single-user-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-no-pip.yml /tmp/single-user-pip.txt
+    && rm /tmp/single-user.pins /tmp/single-user-pip.txt
 
 RUN jupyter lab build
 
@@ -105,16 +110,16 @@ RUN jupyter lab build
 #
 FROM full-base AS single-user-eosc
 
-COPY --chown=$NB_UID:$NB_GID single-user-eosc-no-pip.yml /tmp/single-user-eosc-no-pip.yml
+COPY --chown=$NB_UID:$NB_GID single-user-eosc.pins /tmp/single-user-eosc.pins
 COPY --chown=$NB_UID:$NB_GID single-user-eosc-pip.txt /tmp/single-user-eosc-pip.txt
 
 
-RUN mamba install -y -f /tmp/single-user-eosc-no-pip.yml \
+RUN mamba install -y $(tr '\n' ' ' < /tmp/single-user-eosc.pins) \
     && pip install --no-cache-dir -r /tmp/single-user-eosc-pip.txt \
     && mamba clean --all -f -y \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-eosc-no-pip.yml /tmp/single-user-eosc-pip.txt
+    && rm /tmp/single-user-eosc.pins /tmp/single-user-eosc-pip.txt
 
 # EOSC customisation
 # TODO: trigger image build on changes to these files
@@ -144,10 +149,11 @@ RUN brew analytics off
 FROM base AS single-user-ai
 
 COPY --chown=$NB_UID:$NB_GID single-user-ai-pip.txt /tmp/single-user-ai-pip.txt
+COPY --chown=$NB_UID:$NB_GID single-user-ai-constraints.txt /tmp/single-user-ai-constraints.txt
 
-RUN pip install --no-cache-dir -r /tmp/single-user-ai-pip.txt \
+RUN pip install --no-cache-dir -c /tmp/single-user-ai-constraints.txt -r /tmp/single-user-ai-pip.txt \
     && fix-permissions "${CONDA_DIR}" \
     && fix-permissions "/home/${NB_USER}" \
-    && rm /tmp/single-user-ai-pip.txt
+    && rm /tmp/single-user-ai-pip.txt /tmp/single-user-ai-constraints.txt
 
 RUN jupyter lab build
