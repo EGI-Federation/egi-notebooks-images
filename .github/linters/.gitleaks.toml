@@ -1,4 +1,5 @@
-# `environment.pins` is a conda lock file: one `name=version=build` per line.
+# `*.pins` and `constraints.txt` are lock files: one `name=version=build` or
+# `name==version` per line.
 # Gitleaks reads those lines as `key=value` assignments, and the packages whose
 # name contains a word like `key`, `token` or `client` -- `asttokens`,
 # `xkeyboard-config`, `jupyter_client` -- look like credentials to it. They are
@@ -12,6 +13,7 @@ useDefault = true
 [allowlist]
 description = "conda pins and Julia manifests are package versions, not credentials"
 paths = [
-  '''environment\.pins''',
+  '''\.pins$''',
+  '''constraints\.txt$''',
   '''julia/.*Manifest\.toml''',
 ]
