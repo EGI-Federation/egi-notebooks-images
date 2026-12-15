@@ -6,20 +6,21 @@
 # python-3.14.10
 # r-4.5.3
 # ubuntu-26.04
-FROM quay.io/jupyter/datascience-notebook:8bf993244e0e AS base
+FROM quay.io/jupyter/datascience-notebook@sha256:6d96950fea138c48cf72ab09612ef401ada3a042fe27498f560f66615ff6a3b1 AS base
 
 USER root
 
-RUN apt-get update \
+RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g; s|http://security.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g' /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get update \
     && apt-get install --no-install-recommends -y \
-        less \
-        graphviz \
-        vim \
-        openssh-client \
+        less=668-1build1 \
+        graphviz=14.1.2-1ubuntu1 \
+        vim=2:9.1.2141-1ubuntu4.10 \
+        openssh-client=1:10.2p1-2ubuntu3.8 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-RUN curl https://raw.githubusercontent.com/kadwanev/retry/master/retry \
+RUN curl https://raw.githubusercontent.com/kadwanev/retry/20997c7712a4d70c7243c536ab7cc119c18060d9/retry \
          -o /usr/local/bin/retry && chmod +x /usr/local/bin/retry
 
 USER $NB_UID
@@ -58,9 +59,9 @@ USER root
 RUN apt-get update \
     # Octave
     && apt-get install --install-recommends -y \
-        octave octave-signal gnuplot \
+        octave=11.1.0-3 octave-signal=1.4.7-1build1 gnuplot=6.0.2+dfsg1-2ubuntu2 \
     # RStudio
-    && apt-get install -y gdebi-core \
+    && apt-get install -y gdebi-core=0.9.5.8 \
     && wget -q https://download2.rstudio.org/server/jammy/amd64/rstudio-server-2026.10.1-239-amd64.deb \
     && gdebi -n rstudio-server-2026.10.1-239-amd64.deb \
     && rm rstudio-server-2026.10.1-239-amd64.deb \
@@ -127,7 +128,7 @@ RUN jupyter lab build
 USER root
 RUN useradd -m -s /bin/bash linuxbrew
 USER linuxbrew
-RUN /bin/bash -c "HOME=/home/linuxbrew $(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+RUN /bin/bash -c "HOME=/home/linuxbrew $(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/6096e4c85b4908be92dafd6e9a49633622a0003e/install.sh)"
 USER root
 RUN chmod 777 /home/linuxbrew && chown -R "$NB_UID" /home/linuxbrew/.linuxbrew
 

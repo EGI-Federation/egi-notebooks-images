@@ -1,11 +1,17 @@
 #  ITINERIS EV (see #27742)
 
-FROM quay.io/jupyter/datascience-notebook:r-4.3.3
+FROM quay.io/jupyter/datascience-notebook@sha256:4b93f99fc05b7a4d2318bc1a25ca36083132bb9dfdf280c2e7edd7f6a3075a11
 
 USER root
 
-RUN apt-get update && \
-    apt-get install -y jq libjq-dev libxml2-dev librdf0-dev libsecret-1-dev
+RUN sed -i 's|http://archive.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g; s|http://security.ubuntu.com/ubuntu/|https://snapshot.ubuntu.com/ubuntu/20261214T000000Z/|g' /etc/apt/sources.list.d/ubuntu.sources \
+    && apt-get update && \
+    apt-get install -y \
+        jq=1.7.1-3ubuntu0.24.04.3 \
+        libjq-dev=1.7.1-3ubuntu0.24.04.3 \
+        libxml2-dev=2.9.14+dfsg-1.3ubuntu3.10 \
+        librdf0-dev=1.0.17-3.1ubuntu3 \
+        libsecret-1-dev=0.21.4-1build3
 
 USER $NB_UID
 
