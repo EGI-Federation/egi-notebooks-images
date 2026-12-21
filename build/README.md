@@ -126,3 +126,69 @@ a second `--target` of an existing file — builds nothing on its own, because
 the manifest is not an input to any image. Run the workflow by hand instead:
 _Build images_ → _Run workflow_ → `image: <id>`. `all` builds every image, and
 `push` is off by default, so a manual run is a dry run unless you ask for it.
+
+## Promoting a build
+
+A build publishes; it does not promote. The CI pushes `sha-<short>`, `next` and
+`latest`; `stable` moves only when someone runs _Promote to stable_
+(`.github/workflows/promote.yml`) by hand.
+
+### The tags
+
+| Tag           | What it means                                       | Who moves it           |
+| ------------- | --------------------------------------------------- | ---------------------- |
+| `sha-<short>` | the immutable identity of one build                 | never                  |
+| `latest`      | the latest build on master, kept for now            | the CI                 |
+| `next`        | the latest build that succeeded, ready to be tested | the CI, on every build |
+| `stable`      | what serves production                              | a manual promotion     |
+
+The variant lives in the repository name, not in the tag. `single-user-d4science`
+and `single-user-d4science-divandnn` are two repositories, and each has its own
+`next` and `stable`.
+
+A tag is a pointer. Moving it does not delete the old image: the old build stays
+under its `sha-<short>` tag and digest. `latest` and `next` point to the same
+build today; `latest` is kept for now.
+
+### The flow
+
+1. A push to master builds the image and pushes `sha-<short>`, `next` and
+   `latest`. If two builds arrive, the last `next` overwrites the previous one.
+2. Test `next` on the dev hub.
+3. When `next` has held up, promote `stable` from `next`. If you want to be sure
+   `next` has not moved since you tested it, pass the digest you tested.
+4. `stable` now points to that build. `next` stays where it is and keeps
+   moving with new builds. No deployment reference changes.
+
+### How to promote
+
+1. Open the repository on GitHub.
+2. Go to _Actions_ -> _Promote to stable_ -> _Run workflow_.
+3. Fill in:
+   - `image`: the ID from `build/images.yml`, for example `single-user-d4science`
+   - `tag`: the source, `next` by default, or a `sha-<short>`
+   - `digest`: optional. The digest you tested. If `next` has moved since, the
+     workflow stops and shows the new digest.
+4. Run it. The job summary shows the source tag, the source digest, and the
+   digest of `stable` before and after.
+
+The workflow finds the image in `build/images.yml`, checks that the source tag
+exists, and moves `stable` to the digest it read. The source must be `next` or
+a `sha-<short>`.
+
+### Rollback
+
+Run the workflow again with the `sha-<short>` of the build you want to go back
+to. The run summary of the promotion you want to undo shows the digest before,
+so you can check that the tag points to it.
+
+### What the deployment needs
+
+The channel is a tag in the same repository, so promotion is a retag and no
+deployment reference changes. A deployment that follows a moving channel must
+set `image_pull_policy: Always` (or `singleuser.image.pullPolicy: Always` for
+the default image). The default `IfNotPresent` compares the tag name, not the
+digest, so a node that already has the old image would keep it forever.
+
+The pre-puller is a best-effort cache. It does not notice that a tag moved, so
+it lags one promotion. The first spawn on a node pulls the new image.
