@@ -26,7 +26,7 @@ and `single-user-d4science` — which needs only the base — had not started af
 104 minutes.
 
 **stage1** builds the children. It needs stage0, because a child must be built
-on the parent from _this_ run, not on whatever `:latest` happens to be.
+on the parent from _this_ run, not on the published parent from an older run.
 
 The graph is two levels deep. `plan` fails loudly if it ever gets deeper, rather
 than silently building a child on a stale parent.
@@ -57,11 +57,16 @@ when the build is published.
 
 ## The tags a build produces
 
-| Tag           | When    | What it is                                                |
-| ------------- | ------- | --------------------------------------------------------- |
-| `ci-<run_id>` | always  | the tag the next stage builds on                          |
-| `sha-<short>` | on push | the immutable identity of a published build               |
-| `latest`      | on push | what a child falls back to when its parent is not rebuilt |
+| Tag           | When    | What it is                                          |
+| ------------- | ------- | --------------------------------------------------- |
+| `ci-<run_id>` | always  | the tag the next stage builds on                    |
+| `sha-<short>` | on push | the immutable identity of a published build         |
+| `latest`      | on push | the latest build on master, kept for now            |
+| `next`        | on push | the latest build that succeeded, ready to be tested |
+
+`stable` is not produced by a build. It is what serves production, and it moves
+only when someone runs _Promote to stable_ (`.github/workflows/promote.yml`).
+See [Promoting a build](../build/README.md#promoting-a-build).
 
 ## One action, called twice
 

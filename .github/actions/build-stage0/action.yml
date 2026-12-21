@@ -53,11 +53,13 @@ runs:
           # The tag the next stage builds on. It carries the run id so a
           # child can never pick up a parent from an older run.
           type=raw,value=ci-${{ inputs.run_id }}
-          # What a child falls back to when its parent is not rebuilt in
-          # the same run. The old workflow pushed `latest` for every image;
-          # this one had stopped, which is a regression, and without it a
-          # child whose parent is not in the plan has nothing to build on.
+          # The latest build on master, kept for now. A child no longer
+          # falls back to it: it builds from the digest recorded in
+          # build/images.yml.
           type=raw,value=latest,enable=${{ inputs.pushed == 'true' }}
+          # The latest build that succeeded, ready to be tested. It moves on
+          # its own with every build; `stable` is the one that moves by hand.
+          type=raw,value=next,enable=${{ inputs.pushed == 'true' }}
 
     - name: Build
       uses: ./.github/actions/build-image

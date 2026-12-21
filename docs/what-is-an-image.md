@@ -13,11 +13,13 @@ mount a WebDAV share or an Oneclient filesystem. They are built the same way.
 Everything is pushed to Docker Hub under `eginotebooks/`:
 
 ```text
-eginotebooks/single-user-d4science:latest
+eginotebooks/single-user-d4science:next
 ```
 
 The deployments pull from there. The registry is recorded per image in
-`build/images.yml`, so moving one somewhere else is a one-line change.
+`build/images.yml`, so moving one somewhere else is a one-line change. A build
+publishes `sha-<short>`, `latest` and `next`; `stable` is promoted by hand. See
+[How a build runs](how-a-build-runs.md).
 
 ## Two families, one base
 

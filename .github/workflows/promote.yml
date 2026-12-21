@@ -1,0 +1,132 @@
+---
+name: Promote to stable
+
+# Move the stable channel to the build that is on next, or to an immutable
+# sha-<short>.
+#
+# next is the latest build that succeeded, ready to be tested. It moves on its
+# own with every build. stable is what serves production and moves only here,
+# by hand.
+#
+# If you tested a specific build and want to be sure next has not moved since,
+# pass its digest. The workflow checks that the source still points to it and
+# stops if it does not.
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: Image id from build/images.yml
+        required: true
+      tag:
+        description: Source tag to promote (next or sha-<short>)
+        default: next
+        required: true
+      digest:
+        description: Optional digest the source must still point to
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve the image
+        id: image
+        shell: bash
+        env:
+          IMAGE: ${{ inputs.image }}
+        run: |
+          set -euo pipefail
+          if [ "$IMAGE" = "all" ]; then
+            echo "::error::Name one image, not 'all'."
+            exit 1
+          fi
+          plan=$(yq -o=json build/images.yml \
+            | python3 build/graph.py --image "$IMAGE")
+          entry=$(echo "$plan" | jq -c '(.runner + .remote)[0] // empty')
+          if [ -z "$entry" ]; then
+            echo "::error::No built image with id '$IMAGE' in build/images.yml"
+            exit 1
+          fi
+          echo "repo=$(echo "$entry" | jq -r '.registry + "/" + .name')" \
+            >> "$GITHUB_OUTPUT"
+          echo "registry_host=$(echo "$entry" | jq -r '.registry_host')" \
+            >> "$GITHUB_OUTPUT"
+
+      - name: Check the source tag
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          case "$TAG" in
+            latest|candidate|stable)
+              echo "::error::Promote next or a sha-<short>, not '$TAG'."
+              exit 1
+              ;;
+          esac
+
+      - name: Login to Docker Hub
+        if: steps.image.outputs.registry_host == 'docker.io'
+        uses: docker/login-action@v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Login to the registry
+        if: steps.image.outputs.registry_host != 'docker.io'
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ${{ steps.image.outputs.registry_host }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - name: Move stable
+        shell: bash
+        env:
+          REPO: ${{ steps.image.outputs.repo }}
+          TAG: ${{ inputs.tag }}
+          EXPECTED: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+
+          # Fail early if the source does not exist.
+          docker buildx imagetools inspect "$REPO:$TAG" >/dev/null
+
+          source_digest=$(docker buildx imagetools inspect "$REPO:$TAG" \
+            --format '{{json .Manifest}}' | jq -r '.digest')
+
+          if [ -n "$EXPECTED" ] && [ "$EXPECTED" != "$source_digest" ]; then
+            echo "::error::$TAG is at $source_digest, not $EXPECTED."
+            echo "It moved since you tested it. Check the new build first."
+            exit 1
+          fi
+
+          before=$(docker buildx imagetools inspect "$REPO:stable" \
+            --format '{{json .Manifest}}' 2>/dev/null \
+            | jq -r '.digest' || true)
+
+          # Move stable to the digest we just read, not to the tag, so a build
+          # that arrives in between cannot slip in.
+          docker buildx imagetools create \
+            -t "$REPO:stable" "$REPO@$source_digest"
+
+          after=$(docker buildx imagetools inspect "$REPO:stable" \
+            --format '{{json .Manifest}}' | jq -r '.digest')
+
+          {
+            echo "### Promoted $REPO to stable"
+            echo
+            echo "- from: \`$TAG\`"
+            echo "- source digest: \`$source_digest\`"
+            echo "- stable before: \`${before:-none}\`"
+            echo "- stable after: \`$after\`"
+            echo "- by: @${{ github.actor }}"
+          } >> "$GITHUB_STEP_SUMMARY"
