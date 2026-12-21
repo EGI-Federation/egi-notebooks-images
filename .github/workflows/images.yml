@@ -246,6 +246,7 @@ jobs:
             type=sha,enable=${{ env.PUSHED == 'true' }}
             type=raw,value=ci-${{ github.run_id }}
             type=raw,value=latest,enable=${{ env.PUSHED == 'true' }}
+            type=raw,value=next,enable=${{ env.PUSHED == 'true' }}
 
       - name: Fetch the parent built in this run
         if: needs.plan.outputs.pushed != 'true' && matrix.image.base_id
